@@ -1,0 +1,139 @@
+# ================================================================
+#  Job Radar settings. Change these to choose what you get alerted for.
+# ================================================================
+
+# On the very first run, the radar saves every job that is already open
+# WITHOUT alerting you (so you don't get 200 notifications at once).
+# Set to true if you want alerts for jobs that are already open.
+alert_on_first_run = false
+
+# Most alerts sent in one run. Extra matches wait for the next run.
+max_alerts_per_run = 15
+
+# The search website shows EVERY job from the sources below (not just the
+# ones matching [filters]), skipping posts older than this many days.
+export_max_age_days = 60
+
+
+[filters]
+# What kind of job? Any of: "internship", "part-time", "full-time"
+job_types = ["internship"]
+
+# Role keywords. A job matches if its title has ANY of these words.
+role_keywords = [
+  "software", "swe", "engineer", "engineering", "developer", "backend",
+  "frontend", "full stack", "fullstack", "robotics", "robot",
+  "machine learning", "ml", "ai", "biotech", "bioinformatics",
+  "computational biology", "data",
+]
+
+# Skip a job if its title has ANY of these words.
+exclude_keywords = ["phd", "ph.d", "mba", "senior", "staff", "principal", "sales", "recruiting", "legal"]
+
+# Which term? Lowercase is fine. Leave empty [] to accept any term.
+terms = ["summer 2027"]
+
+# If a post doesn't say its term at all:
+#   false = still alert you, marked "term not stated" (recommended; many don't say)
+#   true  = skip it
+require_term = false
+
+# Only alert for these locations (matches any part of the location text).
+# Leave empty [] for anywhere.
+locations = []
+# Example: locations = ["boston", "new york", "remote", "massachusetts"]
+
+# Ignore posts older than this many days (protects against old reposts).
+max_age_days = 14
+
+
+# ================================================================
+#  Company job boards to watch directly. These are checked first-hand,
+#  so you hear about a post the minute the company publishes it.
+#
+#  ats   = which system the company uses: "greenhouse", "lever" or "ashby"
+#  board = the company's name in that system's link, for example:
+#            jobs.ashbyhq.com/notion            -> ats "ashby",      board "notion"
+#            boards.greenhouse.io/stripe        -> ats "greenhouse", board "stripe"
+#            jobs.lever.co/palantir             -> ats "lever",      board "palantir"
+#            jobs.smartrecruiters.com/Visa1     -> ats "smartrecruiters", board "Visa1"
+#  Find it by clicking "Apply" on any job at the company and looking at the link.
+#  Run `python radar.py --check` to test every board.
+# ================================================================
+
+[[companies]]
+name = "Notion"
+ats = "ashby"
+board = "notion"
+
+[[companies]]
+name = "Harvey"
+ats = "ashby"
+board = "harvey"
+
+[[companies]]
+# Confirmed: ambrook.com/careers links to jobs.ashbyhq.com/ambrook
+name = "Ambrook"
+ats = "ashby"
+board = "ambrook"
+
+[[companies]]
+name = "Stripe"
+ats = "greenhouse"
+board = "stripe"
+
+[[companies]]
+name = "Palantir"
+ats = "lever"
+board = "palantir"
+
+# SmartRecruiters example (big employers, lots of part-time/hourly jobs).
+# Remove the # signs to turn it on. max_jobs caps how many are read.
+# [[companies]]
+# name = "ServiceNow"
+# ats = "smartrecruiters"
+# board = "ServiceNow"
+# max_jobs = 500
+
+
+# ================================================================
+#  Big community internship lists (thousands of companies).
+#  Slower than watching a company directly, but covers far more.
+# ================================================================
+
+[[lists]]
+name = "Simplify Summer 2027"
+url = "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json"
+
+[[lists]]
+# Full-time new-grad roles. Shown on the search website; only alerts you if
+# you add "full-time" to job_types above.
+name = "Simplify New Grad"
+url = "https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json"
+employment = "Full-time"
+
+
+# ================================================================
+#  OPTIONAL: Adzuna job search (collects jobs from thousands of job sites,
+#  including many that are also on Indeed). Best source for part-time
+#  and local jobs. Free key: https://developer.adzuna.com/signup
+#  Then add two repository secrets: ADZUNA_APP_ID and ADZUNA_APP_KEY.
+#  Without the key, these searches are simply skipped.
+#
+#  what    = search words          where = city/state (blank = anywhere)
+#  type    = "full_time", "part_time", "contract" or "" for any
+#  country = "us", "gb", "ca", ...  pages = 50 results per page
+# ================================================================
+
+[[searches]]
+name = "Software internships"
+what = "software intern"
+where = ""
+pages = 2
+
+[[searches]]
+name = "Part-time in Boston"
+what = ""
+where = "Boston, MA"
+type = "part_time"
+pages = 2

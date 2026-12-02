@@ -1,0 +1,539 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Job Radar</title>
+<meta name="description" content="Search internships, part-time and full-time jobs from company boards and community lists, updated every 15 minutes.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%232563eb'/><circle cx='16' cy='16' r='8' fill='none' stroke='white' stroke-width='2.5'/><circle cx='16' cy='16' r='2.5' fill='white'/></svg>">
+<style>
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --border: #e2e5ea;
+  --text: #16191d; --muted: #5d6673; --faint: #8a929d;
+  --accent: #2563eb; --accent-text: #ffffff; --accent-soft: #e8efff;
+  --new: #0f7b45; --new-soft: #e3f5eb; --warn: #9a5b00; --warn-soft: #fff4de;
+  --star: #d99a00; --shadow: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+  --t-intern: #6d28d9; --t-intern-soft: #f1eafe;
+  --t-part: #b45309; --t-part-soft: #fdf1e2;
+  --t-full: #1d4ed8; --t-full-soft: #e7eefe;
+  --t-contract: #0e7490; --t-contract-soft: #e1f5f8;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f1216; --surface: #171b21; --surface-2: #1f242c; --border: #2b313a;
+    --text: #e8ebef; --muted: #a0a8b3; --faint: #7a838f;
+    --accent: #5b8cff; --accent-text: #0b1020; --accent-soft: #1c2a4a;
+    --new: #4cc38a; --new-soft: #15301f; --warn: #f0b354; --warn-soft: #33270f;
+    --star: #f5c04a; --shadow: none;
+    --t-intern: #b79cff; --t-intern-soft: #2a2145;
+    --t-part: #f3b06a; --t-part-soft: #3a2914;
+    --t-full: #8fb0ff; --t-full-soft: #1c2849;
+    --t-contract: #6dd3e6; --t-contract-soft: #12313a;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f1216; --surface: #171b21; --surface-2: #1f242c; --border: #2b313a;
+  --text: #e8ebef; --muted: #a0a8b3; --faint: #7a838f;
+  --accent: #5b8cff; --accent-text: #0b1020; --accent-soft: #1c2a4a;
+  --new: #4cc38a; --new-soft: #15301f; --warn: #f0b354; --warn-soft: #33270f;
+  --star: #f5c04a; --shadow: none;
+  --t-intern: #b79cff; --t-intern-soft: #2a2145;
+  --t-part: #f3b06a; --t-part-soft: #3a2914;
+  --t-full: #8fb0ff; --t-full-soft: #1c2849;
+  --t-contract: #6dd3e6; --t-contract-soft: #12313a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+
+header.top { background: var(--surface); border-bottom: 1px solid var(--border); }
+header.top .wrap { display: flex; align-items: center; gap: 12px; padding-top: 14px; padding-bottom: 14px; }
+.logo { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; letter-spacing: -.01em; }
+.logo svg { width: 26px; height: 26px; flex: none; }
+.updated { margin-left: auto; color: var(--muted); font-size: 13px; text-align: right; }
+.icon-btn { background: none; border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; cursor: pointer; color: var(--muted); }
+.icon-btn:hover { color: var(--text); }
+
+.search-bar { background: var(--surface); border-bottom: 1px solid var(--border); padding: 16px 0 14px; }
+.fields { display: grid; grid-template-columns: 1.6fr 1fr auto; gap: 10px; }
+.field { position: relative; }
+.field svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--faint); pointer-events: none; }
+.field input { width: 100%; padding: 11px 12px 11px 38px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); outline: none; }
+.field input:focus, select:focus, .more input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.toggle { display: inline-flex; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; user-select: none; white-space: nowrap; background: var(--surface); }
+.toggle input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 13px; margin-right: 2px; }
+.chip { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 14px; display: inline-flex; align-items: center; gap: 6px; }
+.chip:hover { border-color: var(--faint); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+.chip[aria-pressed="true"] .dot { background: currentColor !important; }
+select { padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); outline: none; max-width: 100%; }
+.sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+.linkish { background: none; border: none; color: var(--accent); cursor: pointer; padding: 4px 2px; font-size: 14px; }
+.more { display: none; gap: 10px; margin-top: 12px; grid-template-columns: repeat(3, 1fr); }
+.more.open { display: grid; }
+.more label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.more input, .more select { padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); outline: none; color: var(--text); font-size: 14px; }
+
+main .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; padding-top: 18px; padding-bottom: 60px; }
+.results-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.results-head h2 { font-size: 15px; margin: 0; font-weight: 600; }
+.results-head .count { color: var(--muted); font-size: 14px; font-weight: 400; }
+.results-head .right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+.notice { background: var(--warn-soft); color: var(--warn); border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 12px; }
+
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px; box-shadow: var(--shadow); display: grid; grid-template-columns: 40px minmax(0,1fr) auto; gap: 12px; align-items: start; }
+.avatar { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 16px; color: #fff; }
+.card h3 { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 600; }
+.card h3 a { color: var(--text); text-decoration: none; }
+.card h3 a:hover { color: var(--accent); text-decoration: underline; }
+.meta { color: var(--muted); font-size: 14px; margin-top: 2px; overflow-wrap: anywhere; }
+.meta b { color: var(--text); font-weight: 500; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--surface-2); color: var(--muted); white-space: nowrap; }
+.badge.new { background: var(--new-soft); color: var(--new); font-weight: 600; }
+.badge.internship { background: var(--t-intern-soft); color: var(--t-intern); }
+.badge.part-time { background: var(--t-part-soft); color: var(--t-part); }
+.badge.full-time { background: var(--t-full-soft); color: var(--t-full); }
+.badge.contract { background: var(--t-contract-soft); color: var(--t-contract); }
+.actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); cursor: pointer; text-decoration: none; color: var(--text); font-size: 14px; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.btn.primary:hover { filter: brightness(1.08); }
+.star { color: var(--faint); }
+.star[aria-pressed="true"] { color: var(--star); border-color: var(--star); }
+.empty { text-align: center; color: var(--muted); padding: 40px 16px; background: var(--surface); border: 1px dashed var(--border); border-radius: 12px; }
+.show-more { width: 100%; margin-top: 4px; padding: 10px; }
+
+aside .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; margin-bottom: 14px; box-shadow: var(--shadow); }
+aside h3 { margin: 0 0 4px; font-size: 15px; }
+aside p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+.sites { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sites a { display: block; padding: 7px 10px; border: 1px solid var(--border); border-radius: 8px; text-decoration: none; color: var(--text); font-size: 14px; }
+.sites a:hover { border-color: var(--accent); color: var(--accent); }
+.sites a small { display: block; color: var(--faint); font-size: 11px; }
+pre.snippet { background: var(--surface-2); border-radius: 8px; padding: 10px; font-size: 12px; overflow-x: auto; margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.panel .btn { width: 100%; margin-top: 6px; }
+.tiny { font-size: 12px; color: var(--faint); }
+
+.loading { padding: 60px 0; text-align: center; color: var(--muted); }
+.spinner { width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; margin: 0 auto 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+
+@media (max-width: 900px) {
+  main .wrap { grid-template-columns: 1fr; }
+  aside { order: -1; }
+  aside .panel.alerts, #sourcesNote { display: none; }
+  aside details.sites-wrap:not([open]) .sites { display: none; }
+}
+@media (max-width: 640px) {
+  .fields { grid-template-columns: 1fr; }
+  .toggle { padding: 10px 14px; }
+  .more { grid-template-columns: 1fr; }
+  .card { grid-template-columns: minmax(0,1fr); }
+  .avatar { display: none; }
+  .actions { flex-direction: row; }
+  .actions .btn.primary { flex: 1; }
+  .updated .full { display: none; }
+  .sep { display: none; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="logo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="var(--accent)"/><circle cx="16" cy="16" r="8" fill="none" stroke="#fff" stroke-width="2.5"/><circle cx="16" cy="16" r="2.5" fill="#fff"/></svg>
+      Job Radar
+    </div>
+    <div class="updated" id="updated"></div>
+    <button class="icon-btn" id="themeBtn" title="Switch light / dark" aria-label="Switch light or dark theme">🌓</button>
+  </div>
+</header>
+
+<section class="search-bar">
+  <div class="wrap">
+    <div class="fields">
+      <div class="field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder='Role, skill or company — e.g. software, "data analyst", -senior' autocomplete="off" aria-label="Search roles">
+      </div>
+      <div class="field">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+        <input id="where" type="search" placeholder="City, state or country" autocomplete="off" aria-label="Location">
+      </div>
+      <label class="toggle"><input type="checkbox" id="remote"> Remote only</label>
+    </div>
+
+    <div class="row" id="typeRow">
+      <span class="label">Job type</span>
+      <button class="chip" data-type="internship" aria-pressed="false"><span class="dot" style="background:var(--t-intern)"></span>Internship</button>
+      <button class="chip" data-type="part-time" aria-pressed="false"><span class="dot" style="background:var(--t-part)"></span>Part-time</button>
+      <button class="chip" data-type="full-time" aria-pressed="false"><span class="dot" style="background:var(--t-full)"></span>Full-time</button>
+      <button class="chip" data-type="contract" aria-pressed="false"><span class="dot" style="background:var(--t-contract)"></span>Contract / temp</button>
+      <button class="chip" data-type="unspecified" aria-pressed="false" title="The posting doesn't say. Usually full-time.">Not stated</button>
+      <span class="sep"></span>
+      <span class="label">Posted</span>
+      <select id="age" aria-label="Posted within">
+        <option value="0">Any time</option>
+        <option value="1">Past 24 hours</option>
+        <option value="3">Past 3 days</option>
+        <option value="7">Past week</option>
+        <option value="30">Past month</option>
+      </select>
+      <button class="linkish" id="moreBtn" aria-expanded="false">More filters ▾</button>
+    </div>
+
+    <div class="more" id="more">
+      <label>Term / season<select id="term"><option value="">Any term</option></select></label>
+      <label>Source<select id="source"><option value="">All sources</option></select></label>
+      <label>Hide titles containing<input id="exclude" placeholder="senior, phd, sales"></label>
+    </div>
+  </div>
+</section>
+
+<main>
+  <div class="wrap">
+    <section>
+      <div id="notice"></div>
+      <div class="results-head">
+        <h2>Jobs <span class="count" id="count"></span></h2>
+        <div class="right">
+          <button class="chip" id="savedOnly" aria-pressed="false">★ Saved</button>
+          <select id="sort" aria-label="Sort">
+            <option value="new">Newest first</option>
+            <option value="company">Company A–Z</option>
+            <option value="title">Title A–Z</option>
+          </select>
+        </div>
+      </div>
+      <div id="results"><div class="loading"><div class="spinner"></div>Loading jobs…</div></div>
+    </section>
+
+    <aside>
+      <details class="panel sites-wrap" id="sitesWrap" open>
+        <summary style="list-style:none;cursor:pointer"><h3 style="display:inline">Search this on other sites ↗</h3></summary>
+        <p style="margin-top:4px">Opens your search (words, location, type, date) on each site. These sites don't allow automatic checking, so use their own alerts there.</p>
+        <div class="sites" id="sites"></div>
+      </details>
+      <div class="panel alerts">
+        <h3>📲 Get phone alerts for this search</h3>
+        <p>Copy this into the <code>[filters]</code> part of <code>config.toml</code>. The radar then pings your phone within ~15 minutes of a match.</p>
+        <pre class="snippet" id="snippet"></pre>
+        <button class="btn" id="copyBtn">Copy settings</button>
+        <a class="btn" id="editBtn" target="_blank" rel="noopener" hidden>Open config.toml on GitHub ↗</a>
+      </div>
+      <p class="tiny" id="sourcesNote"></p>
+    </aside>
+  </div>
+</main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const PAGE = 40;
+  const TYPE_LABEL = { internship: "Internship", "part-time": "Part-time", "full-time": "Full-time", contract: "Contract", unspecified: "Type not stated" };
+  const AVATAR_COLORS = ["#2563eb", "#7c3aed", "#db2777", "#ea580c", "#16a34a", "#0891b2", "#4f46e5", "#ca8a04", "#dc2626", "#0d9488"];
+
+  // ---------- small storage helpers (per-browser conveniences only)
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  // ---------- theme
+  const savedTheme = store.get("jr.theme", null);
+  if (savedTheme) document.documentElement.dataset.theme = savedTheme;
+  $("themeBtn").onclick = () => {
+    const dark = document.documentElement.dataset.theme
+      ? document.documentElement.dataset.theme === "dark"
+      : matchMedia("(prefers-color-scheme: dark)").matches;
+    const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    store.set("jr.theme", next);
+  };
+
+  // ---------- state
+  const state = { q: "", where: "", remote: false, types: [], age: 0, term: "", source: "", exclude: "", sort: "new", saved: false };
+  let jobs = [], shown = PAGE, data = null;
+  const saved = new Set(store.get("jr.saved", []));
+  const lastVisit = store.get("jr.lastVisit", 0);
+
+  // ---------- helpers
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const safeUrl = (u) => /^https?:\/\//i.test(u || "") ? u : "#";
+  const ago = (t) => {
+    if (!t) return "";
+    const s = Date.now() / 1000 - t;
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    const d = Math.round(s / 86400);
+    return d === 1 ? "yesterday" : d + " days ago";
+  };
+  const hash = (s) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); };
+  const toast = (msg) => { const t = $("toast"); t.textContent = msg; t.classList.add("show"); setTimeout(() => t.classList.remove("show"), 1600); };
+
+  // Parse the search box: words, "quoted phrases", and -excluded words.
+  function parseQuery(q) {
+    const inc = [], exc = [];
+    for (const m of q.toLowerCase().matchAll(/(-?)"([^"]+)"|(-?)(\S+)/g)) {
+      const neg = m[1] || m[3], term = (m[2] || m[4] || "").trim();
+      if (!term || term === "-") continue;
+      (neg ? exc : inc).push(term);
+    }
+    return { inc, exc };
+  }
+  const wordRe = (w) => new RegExp("(^|[^a-z0-9])" + w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z0-9]|$)", "i");
+
+  // ---------- filtering
+  function filtered() {
+    const { inc, exc } = parseQuery(state.q);
+    const excl = state.exclude.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const incRe = inc.map(wordRe), excRe = exc.concat(excl).map(wordRe);
+    const where = state.where.trim().toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+    const minT = state.age ? Date.now() / 1000 - state.age * 86400 : 0;
+    const types = new Set(state.types);
+    const out = jobs.filter((j) => {
+      if (state.saved && !saved.has(j.id)) return false;
+      if (types.size && !j.types.some((t) => types.has(t))) return false;
+      if (minT && !(j.posted && j.posted >= minT)) return false;
+      if (state.term && !j.terms.includes(state.term)) return false;
+      if (state.source && j.source !== state.source) return false;
+      if (state.remote && !j._loc.includes("remote")) return false;
+      if (where.length && !where.some((w) => j._loc.includes(w))) return false;
+      if (incRe.length && !incRe.every((r) => r.test(j._text))) return false;
+      if (excRe.length && excRe.some((r) => r.test(j.title))) return false;
+      return true;
+    });
+    if (state.sort === "company") out.sort((a, b) => a.company.localeCompare(b.company) || (b.posted || 0) - (a.posted || 0));
+    else if (state.sort === "title") out.sort((a, b) => a.title.localeCompare(b.title));
+    else out.sort((a, b) => (b.posted || 0) - (a.posted || 0));
+    return out;
+  }
+
+  // ---------- rendering
+  function card(j) {
+    const isNew = lastVisit && j.posted && j.posted > lastVisit;
+    const initial = (j.company || "?").trim().charAt(0).toUpperCase();
+    const color = AVATAR_COLORS[hash(j.company || "") % AVATAR_COLORS.length];
+    const badges = [
+      isNew ? '<span class="badge new">New</span>' : "",
+      ...j.types.filter((t) => t !== "unspecified").map((t) => `<span class="badge ${t}">${TYPE_LABEL[t]}</span>`),
+      ...j.terms.map((t) => `<span class="badge">${esc(t)}</span>`),
+      j.posted ? `<span class="badge" title="${esc(new Date(j.posted * 1000).toLocaleString())}">${ago(j.posted)}</span>` : "",
+      `<span class="badge">${esc(j.source)}</span>`,
+    ].join("");
+    const on = saved.has(j.id);
+    return `<article class="card">
+      <div class="avatar" style="background:${color}" aria-hidden="true">${esc(initial)}</div>
+      <div>
+        <h3><a href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">${esc(j.title)}</a></h3>
+        <div class="meta"><b>${esc(j.company)}</b>${j.location ? " · " + esc(j.location) : ""}</div>
+        <div class="badges">${badges}</div>
+      </div>
+      <div class="actions">
+        <a class="btn primary" href="${esc(safeUrl(j.url))}" target="_blank" rel="noopener">Apply ↗</a>
+        <button class="btn star" data-save="${esc(j.id)}" aria-pressed="${on}" title="Save for later">${on ? "★ Saved" : "☆ Save"}</button>
+      </div>
+    </article>`;
+  }
+
+  function render() {
+    const list = filtered();
+    $("count").textContent = `· ${list.length.toLocaleString()} of ${jobs.length.toLocaleString()}`;
+    if (!list.length) {
+      $("results").innerHTML = `<div class="empty"><b>No jobs match yet.</b><br>Try fewer words, a wider location, or another job type. You can also run this search on the sites to the right.</div>`;
+    } else {
+      $("results").innerHTML = list.slice(0, shown).map(card).join("") +
+        (list.length > shown ? `<button class="btn show-more" id="showMore">Show more (${(list.length - shown).toLocaleString()} left)</button>` : "");
+    }
+    renderSites();
+    renderSnippet();
+    writeHash();
+  }
+
+  // ---------- other job sites
+  function renderSites() {
+    const { inc } = parseQuery(state.q);
+    const kw = inc.join(" ");
+    const loc = state.where.trim();
+    const t = state.types.filter((x) => x !== "unspecified");
+    const typeWord = { internship: "internship", "part-time": "part time", "full-time": "full time", contract: "contract" };
+    const e = encodeURIComponent;
+    const liType = { internship: "I", "part-time": "P", "full-time": "F", contract: "C,T" };
+    const liAge = { 1: "r86400", 3: "r259200", 7: "r604800", 30: "r2592000" };
+    const inType = { internship: "internship", "part-time": "parttime", "full-time": "fulltime", contract: "contract" };
+    const inAge = { 1: 1, 3: 3, 7: 7, 30: 14 };
+    const kwType = (kw + " " + t.map((x) => typeWord[x]).join(" ")).trim();
+    const li = new URLSearchParams({ keywords: kw });
+    if (loc) li.set("location", loc);
+    if (t.length) li.set("f_JT", t.map((x) => liType[x]).join(","));
+    if (liAge[state.age]) li.set("f_TPR", liAge[state.age]);
+    if (state.remote) li.set("f_WT", "2");
+    const ind = new URLSearchParams({ q: kw, l: state.remote ? "Remote" : loc });
+    if (t.length === 1) ind.set("jt", inType[t[0]]);
+    if (inAge[state.age]) ind.set("fromage", inAge[state.age]);
+    const sites = [
+      ["LinkedIn", "linkedin.com/jobs", "https://www.linkedin.com/jobs/search/?" + li],
+      ["Handshake", "students", "https://app.joinhandshake.com/job-search?query=" + e(kwType)],
+      ["Indeed", "indeed.com", "https://www.indeed.com/jobs?" + ind],
+      ["Google Jobs", "all sites", "https://www.google.com/search?ibp=htl;jobs&q=" + e((kwType || "") + " jobs" + (loc ? " in " + loc : "") + (state.remote ? " remote" : ""))],
+      ["Glassdoor", "with reviews", "https://www.glassdoor.com/Job/jobs.htm?sc.keyword=" + e(kwType) + (loc ? "&locKeyword=" + e(loc) : "")],
+      ["ZipRecruiter", "ziprecruiter.com", "https://www.ziprecruiter.com/jobs-search?search=" + e(kwType) + "&location=" + e(state.remote ? "Remote" : loc) + (state.age ? "&days=" + state.age : "")],
+      ["Simplify", "tech & interns", "https://simplify.jobs/jobs?query=" + e(kw)],
+      ["Wellfound", "startups", "https://wellfound.com/jobs"],
+      ["USAJOBS", "government", "https://www.usajobs.gov/search/results/?k=" + e(kw) + (loc ? "&l=" + e(loc) : "") + (t.includes("internship") ? "&hp=student" : "")],
+      ["Idealist", "nonprofits", "https://www.idealist.org/en/jobs?q=" + e(kwType)],
+    ];
+    $("sites").innerHTML = sites.map(([name, sub, url]) =>
+      `<a href="${esc(url)}" target="_blank" rel="noopener">${esc(name)}<small>${esc(sub)}</small></a>`).join("");
+  }
+
+  // ---------- "get alerts" snippet for config.toml
+  function tomlList(arr) { return "[" + arr.map((s) => JSON.stringify(s)).join(", ") + "]"; }
+  function renderSnippet() {
+    const { inc, exc } = parseQuery(state.q);
+    const excl = state.exclude.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    const locs = state.where.split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+    if (state.remote) locs.push("remote");
+    const types = state.types.filter((t) => t !== "unspecified");
+    const lines = [
+      "job_types = " + tomlList(types),
+      "role_keywords = " + tomlList(inc),
+      "exclude_keywords = " + tomlList([...new Set(exc.concat(excl))]),
+      "terms = " + tomlList(state.term ? [state.term.toLowerCase()] : []),
+      "require_term = false",
+      "locations = " + tomlList(locs),
+      "max_age_days = " + (state.age && state.age > 14 ? state.age : 14),
+    ];
+    $("snippet").textContent = lines.join("\n");
+  }
+  $("copyBtn").onclick = async () => {
+    try { await navigator.clipboard.writeText($("snippet").textContent); toast("Copied — paste it into config.toml"); }
+    catch { toast("Select the text and copy it"); }
+  };
+  // On GitHub Pages (owner.github.io/repo/), link straight to the config editor.
+  if (location.hostname.endsWith(".github.io")) {
+    const owner = location.hostname.split(".")[0];
+    const repo = location.pathname.split("/").filter(Boolean)[0] || owner + ".github.io";
+    $("editBtn").href = `https://github.com/${owner}/${repo}/edit/main/config.toml`;
+    $("editBtn").hidden = false;
+  }
+
+  // ---------- URL hash keeps searches bookmarkable and shareable
+  function writeHash() {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(state)) {
+      if (k === "saved" || k === "sort") { if (v && v !== "new") p.set(k, v === true ? "1" : v); continue; }
+      if (Array.isArray(v) ? v.length : v) p.set(k, Array.isArray(v) ? v.join(",") : v === true ? "1" : v);
+    }
+    const h = p.toString();
+    history.replaceState(null, "", h ? "#" + h : location.pathname + location.search);
+  }
+  function readHash() {
+    const p = new URLSearchParams(location.hash.slice(1));
+    state.q = p.get("q") || ""; state.where = p.get("where") || ""; state.remote = p.get("remote") === "1";
+    state.types = (p.get("types") || "").split(",").filter((t) => t in TYPE_LABEL);
+    state.age = +p.get("age") || 0; state.term = p.get("term") || ""; state.source = p.get("source") || "";
+    state.exclude = p.get("exclude") || ""; state.sort = p.get("sort") || "new"; state.saved = p.get("saved") === "1";
+  }
+  function syncInputs() {
+    $("q").value = state.q; $("where").value = state.where; $("remote").checked = state.remote;
+    $("age").value = String(state.age); $("term").value = state.term; $("source").value = state.source;
+    $("exclude").value = state.exclude; $("sort").value = state.sort;
+    $("savedOnly").setAttribute("aria-pressed", state.saved);
+    document.querySelectorAll("#typeRow .chip").forEach((c) => c.setAttribute("aria-pressed", state.types.includes(c.dataset.type)));
+    if (state.term || state.source || state.exclude) toggleMore(true);
+  }
+
+  // ---------- events
+  let timer;
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { shown = PAGE; render(); }, 150); };
+  const now = () => { shown = PAGE; render(); };
+  $("q").addEventListener("input", (e) => { state.q = e.target.value; later(); });
+  $("where").addEventListener("input", (e) => { state.where = e.target.value; later(); });
+  $("exclude").addEventListener("input", (e) => { state.exclude = e.target.value; later(); });
+  $("remote").addEventListener("change", (e) => { state.remote = e.target.checked; now(); });
+  $("age").addEventListener("change", (e) => { state.age = +e.target.value; now(); });
+  $("term").addEventListener("change", (e) => { state.term = e.target.value; now(); });
+  $("source").addEventListener("change", (e) => { state.source = e.target.value; now(); });
+  $("sort").addEventListener("change", (e) => { state.sort = e.target.value; now(); });
+  $("savedOnly").addEventListener("click", (e) => { state.saved = !state.saved; e.currentTarget.setAttribute("aria-pressed", state.saved); now(); });
+  document.querySelectorAll("#typeRow .chip").forEach((c) => c.addEventListener("click", () => {
+    const t = c.dataset.type, i = state.types.indexOf(t);
+    i >= 0 ? state.types.splice(i, 1) : state.types.push(t);
+    c.setAttribute("aria-pressed", i < 0);
+    now();
+  }));
+  function toggleMore(open) {
+    const m = $("more"), o = open ?? !m.classList.contains("open");
+    m.classList.toggle("open", o);
+    $("moreBtn").setAttribute("aria-expanded", o);
+    $("moreBtn").textContent = o ? "Fewer filters ▴" : "More filters ▾";
+  }
+  $("moreBtn").onclick = () => toggleMore();
+  $("results").addEventListener("click", (e) => {
+    if (e.target.id === "showMore") { shown += PAGE; render(); return; }
+    const b = e.target.closest("[data-save]");
+    if (!b) return;
+    const id = b.dataset.save;
+    saved.has(id) ? saved.delete(id) : saved.add(id);
+    store.set("jr.saved", [...saved]);
+    const on = saved.has(id);
+    b.setAttribute("aria-pressed", on);
+    b.textContent = on ? "★ Saved" : "☆ Save";
+  });
+  window.addEventListener("hashchange", () => { readHash(); syncInputs(); now(); });
+  if (matchMedia("(max-width: 900px)").matches) $("sitesWrap").open = false;
+
+  // ---------- load data
+  readHash();
+  syncInputs();
+  fetch("jobs.json", { cache: "no-cache" })
+    .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((d) => {
+      data = d;
+      jobs = d.jobs.map((j) => ({ ...j, types: j.types || ["unspecified"], terms: j.terms || [],
+        _text: (j.title + " " + j.company).toLowerCase(), _loc: (j.location || "").toLowerCase() }));
+      const terms = [...new Set(jobs.flatMap((j) => j.terms))].sort((a, b) => {
+        const ya = +(a.match(/\d{4}/) || [0])[0], yb = +(b.match(/\d{4}/) || [0])[0];
+        return yb - ya || a.localeCompare(b);
+      });
+      $("term").insertAdjacentHTML("beforeend", terms.map((t) => `<option>${esc(t)}</option>`).join(""));
+      $("source").insertAdjacentHTML("beforeend", d.sources.map((s) => `<option>${esc(s)}</option>`).join(""));
+      syncInputs();
+      const when = new Date(d.generated * 1000);
+      $("updated").innerHTML = `<span class="full">Updated </span>${esc(ago(d.generated))}<br><span class="tiny">${esc(when.toLocaleString([], { dateStyle: "medium", timeStyle: "short" }))}</span>`;
+      $("sourcesNote").textContent = `Sources: ${d.sources.join(", ")}. Checked every ~15 minutes.`;
+      if (d.errors && d.errors.length) {
+        $("notice").innerHTML = `<div class="notice">Couldn't reach ${d.errors.length} source${d.errors.length > 1 ? "s" : ""} last time: ${esc(d.errors.map((e) => e.split(":")[0]).join(", "))}. Results from it may be missing.</div>`;
+      }
+      // Pre-fill with your alert settings on a first visit with no search in the URL.
+      if (!location.hash && !lastVisit && d.alert_filters) {
+        state.types = (d.alert_filters.job_types || []).filter((t) => t in TYPE_LABEL);
+        syncInputs();
+      }
+      render();
+      store.set("jr.lastVisit", Math.floor(Date.now() / 1000));
+    })
+    .catch((err) => {
+      $("results").innerHTML = `<div class="empty"><b>Couldn't load jobs.</b><br>The first update may still be running — check the Actions tab, then refresh. (${esc(err.message)})</div>`;
+    });
+})();
+</script>
+</body>
+</html>
