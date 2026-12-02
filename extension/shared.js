@@ -1,4 +1,5 @@
 import { RADAR_URL } from "./config.js";
+import "./places.js";   // defines globalThis.RadarPlaces
 
 // ---------- autofill
 export async function fillTab(tabId) {
@@ -42,10 +43,8 @@ export function matchesPrefs(job, prefs) {
   const words = (prefs.keywords || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
   const title = (job.title + " " + job.company).toLowerCase();
   if (words.length && !words.some((w) => title.includes(w))) return false;
-  const places = (prefs.location || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
-  const loc = (job.location || "").toLowerCase();
-  if (places.length && !places.some((p) => loc.includes(p))) return false;
-  return true;
+  // Any number of places, comma-separated: "New York, NY, Boston, MA, Remote"
+  return globalThis.RadarPlaces.matches(job.location || "", globalThis.RadarPlaces.parse(prefs.location));
 }
 
 function prefsKey(p) {

@@ -117,8 +117,8 @@ dialog code { background: var(--bg); border: 1px solid var(--line); border-radiu
   </div>
 
   <div class="search">
-    <input id="q" type="search" placeholder="Role or company (e.g. software, data, Google)" aria-label="Role or company" autocomplete="off">
-    <input id="where" type="search" placeholder="Location (e.g. Boston, remote)" aria-label="Location" autocomplete="off">
+    <input id="q" type="search" placeholder="Role or company, e.g. software, data, Google" aria-label="Role or company" autocomplete="off">
+    <input id="where" type="search" placeholder="Locations, e.g. New York, NY, Boston, MA, Remote" aria-label="Location" autocomplete="off">
   </div>
 
   <div class="when" id="when">
@@ -148,6 +148,7 @@ dialog code { background: var(--bg); border: 1px solid var(--line); border-radiu
   <div class="row"><span></span><button class="ghost" id="closeHelper">Close</button></div>
 </dialog>
 
+<script src="places.js"></script>
 <script>
 (() => {
   "use strict";
@@ -203,12 +204,12 @@ dialog code { background: var(--bg); border: 1px solid var(--line); border-radiu
 
   function filtered() {
     const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const places = state.where.toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
+    const places = RadarPlaces.parse(state.where);   // "New York, NY, Boston, MA" = 2 places
     const min = state.age ? Date.now() / 1000 - state.age * 86400 : 0;
     return jobs.filter((j) => matchesTab(j)
       && (!min || when(j) >= min)
       && words.every((w) => j._text.includes(w))
-      && (!places.length || places.some((p) => j._loc.includes(p))))
+      && RadarPlaces.matches(j.location, places))
       .sort((a, b) => when(b) - when(a));
   }
 

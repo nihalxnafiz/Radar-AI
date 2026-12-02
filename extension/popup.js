@@ -100,6 +100,21 @@ $("aKeywords").value = alerts.keywords || "";
 $("aLocation").value = alerts.location || "";
 const syncOff = () => $("alertPrefs").classList.toggle("off", !$("alertsOn").checked);
 syncOff();
+// Show how the locations were understood: "New York, NY" stays one place.
+function showPlaces() {
+  const places = globalThis.RadarPlaces.parse($("aLocation").value);
+  const box = $("placeChips");
+  box.textContent = "";
+  if (!places.length) return;
+  box.append(places.length === 1 ? "Watching 1 place:" : `Watching ${places.length} places:`);
+  for (const p of places) {
+    const c = document.createElement("span");
+    c.className = "chip"; c.textContent = p.label;
+    box.append(c);
+  }
+}
+showPlaces();
+$("aLocation").addEventListener("input", showPlaces);
 function showLast(t) { $("lastCheck").textContent = t ? "Last checked " + new Date(t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : ""; }
 showLast(store.lastCheck);
 

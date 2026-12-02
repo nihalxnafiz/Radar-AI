@@ -61,7 +61,7 @@ Needs Python 3.11+. No packages to install.
 ```
 python radar.py --check                                  # can every board be reached?
 python radar.py --search "robotics" --type internship --where boston
-python radar.py --export web/jobs.json                   # then: python -m http.server -d web
+python radar.py --export web/jobs.json && cp extension/places.js web/   # then: python -m http.server -d web
 python -m unittest discover tests
 ```
 

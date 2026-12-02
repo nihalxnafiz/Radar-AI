@@ -37,27 +37,27 @@
   <section id="tab-info" hidden>
     <form id="info" autocomplete="on">
       <div class="grid">
-        <label>First name<input name="firstName" autocomplete="given-name"></label>
-        <label>Last name<input name="lastName" autocomplete="family-name"></label>
+        <label>First name<input name="firstName" autocomplete="given-name" placeholder="e.g. Alex"></label>
+        <label>Last name<input name="lastName" autocomplete="family-name" placeholder="e.g. Rivera"></label>
       </div>
-      <label>Email<input name="email" type="email" autocomplete="email"></label>
+      <label>Email<input name="email" type="email" autocomplete="email" placeholder="e.g. alex.rivera@gmail.com"></label>
       <div class="grid">
-        <label>Phone<input name="phone" type="tel" autocomplete="tel"></label>
-        <label>City, State<input name="city" placeholder="Boston, MA"></label>
+        <label>Phone<input name="phone" type="tel" autocomplete="tel" placeholder="e.g. (617) 555-0123"></label>
+        <label>Location<input name="city" placeholder="e.g. New York, NY"></label>
       </div>
-      <label>LinkedIn<input name="linkedin" placeholder="https://linkedin.com/in/…"></label>
+      <label>LinkedIn<input name="linkedin" placeholder="e.g. linkedin.com/in/alexrivera"></label>
       <div class="grid">
-        <label>GitHub<input name="github" placeholder="https://github.com/…"></label>
-        <label>Website<input name="website" placeholder="optional"></label>
+        <label>GitHub<input name="github" placeholder="e.g. github.com/alexr"></label>
+        <label>Website<input name="website" placeholder="optional, e.g. alex.dev"></label>
       </div>
-      <label>School<input name="school" placeholder="Your university"></label>
+      <label>School<input name="school" placeholder="e.g. University of Michigan"></label>
       <div class="grid">
-        <label>Degree<input name="degree" placeholder="Bachelor's"></label>
-        <label>Major<input name="major" placeholder="Computer Science"></label>
+        <label>Degree<input name="degree" placeholder="e.g. Bachelor's"></label>
+        <label>Major<input name="major" placeholder="e.g. Computer Science"></label>
       </div>
       <div class="grid">
-        <label>Graduation<input name="gradDate" placeholder="May 2028"></label>
-        <label>GPA<input name="gpa" placeholder="optional"></label>
+        <label>Graduation<input name="gradDate" placeholder="e.g. May 2029"></label>
+        <label>GPA<input name="gpa" placeholder="optional, e.g. 3.6"></label>
       </div>
       <div class="resume">
         <span>Resume</span>
@@ -84,12 +84,13 @@
           <option value="any">Any</option>
         </select>
       </label>
-      <label>Keywords <span class="muted">(optional, comma-separated)</span>
-        <input id="aKeywords" placeholder="software, data, robotics">
+      <label>Keywords <span class="opt">optional · separate with commas</span>
+        <input id="aKeywords" placeholder="e.g. software, data analyst, robotics">
       </label>
-      <label>Location <span class="muted">(optional)</span>
-        <input id="aLocation" placeholder="boston, remote">
+      <label>Locations <span class="opt">optional · add as many as you like</span>
+        <input id="aLocation" placeholder="e.g. New York, NY, Boston, MA, Remote">
       </label>
+      <div id="placeChips" class="chips" aria-live="polite"></div>
     </div>
     <p class="hint">Checks your Radar site every 15 minutes while your browser is open and pops up a notification for new matches.</p>
     <div class="row">
@@ -99,6 +100,7 @@
     <p id="alertMsg" class="msg" role="status"></p>
   </section>
 
+  <script src="places.js"></script>
   <script type="module" src="popup.js"></script>
 </body>
 </html>
