@@ -47,6 +47,16 @@ h1 { font-size: clamp(26px, 5vw, 34px); letter-spacing: -.02em; margin: 26px 0 4
 .search input { width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); outline: none; }
 .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
+.field { position: relative; }
+.suggest { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 6px); margin: 0; padding: 6px;
+  list-style: none; background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.12); max-height: 340px; overflow-y: auto; }
+.suggest li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.suggest li[aria-selected="true"], .suggest li:hover { background: var(--accent-soft); }
+.suggest .s-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest .s-text b { color: var(--accent); font-weight: 700; }
+.suggest .s-kind { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
+.suggest .s-n { font-size: 12px; color: var(--faint); white-space: nowrap; }
 .when { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .when button { border: none; background: none; padding: 4px 10px; border-radius: 999px; cursor: pointer; color: var(--muted); font-size: 14px; }
 .when button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
@@ -117,8 +127,16 @@ dialog code { background: var(--bg); border: 1px solid var(--line); border-radiu
   </div>
 
   <div class="search">
-    <input id="q" type="search" placeholder="Role or company, e.g. software, data, Google" aria-label="Role or company" autocomplete="off">
-    <input id="where" type="search" placeholder="Locations, e.g. New York, NY, Boston, MA, Remote" aria-label="Location" autocomplete="off">
+    <div class="field">
+      <input id="q" type="search" placeholder="Role or company, e.g. software, data, Google" aria-label="Role or company"
+        autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="qList">
+      <ul class="suggest" id="qList" role="listbox" hidden></ul>
+    </div>
+    <div class="field">
+      <input id="where" type="search" placeholder="Locations, e.g. New York, NY, Boston, MA, Remote" aria-label="Location"
+        autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="whereList">
+      <ul class="suggest" id="whereList" role="listbox" hidden></ul>
+    </div>
   </div>
 
   <div class="when" id="when">
@@ -282,6 +300,159 @@ dialog code { background: var(--bg); border: 1px solid var(--line); border-radiu
   const soon = () => { clearTimeout(t); t = setTimeout(() => { shown = PAGE; render(); }, 150); };
   $("q").addEventListener("input", (e) => { state.q = e.target.value.trim(); soon(); });
   $("where").addEventListener("input", (e) => { state.where = e.target.value.trim(); soon(); });
+
+  // ---------- type-ahead suggestions (built from the real jobs)
+  let roleItems = [], placeItems = [];
+  const STOP = /\b(intern(ship)?s?|co-?op|summer|fall|autumn|winter|spring|new grad(uate)?|20\d\d|part[- ]time|full[- ]time|contract|temporary|i{1,3}|iv|level \d|entry[- ]level|early career|university grad(uate)?|student)\b/gi;
+  function roleOf(title) {
+    let t = title.replace(/\(.*?\)|\[.*?\]/g, " ").split(/\s[-–—|:]\s|,|\//)[0];
+    t = t.replace(STOP, " ").replace(/[^\w&+#.' ]+/g, " ").replace(/\s+/g, " ").trim();
+    return t.length >= 3 && t.split(" ").length <= 5 ? t : "";
+  }
+  function tally(map, label, alt = "") {
+    const key = label.toLowerCase();
+    const e = map.get(key);
+    if (e) { e.n++; if (alt && !e.alt.includes(alt.toLowerCase())) e.alt += " " + alt.toLowerCase(); }
+    else map.set(key, { label, n: 1, alt: alt.toLowerCase() });
+  }
+  // Show nicknames by their full name, but still find them by the nickname.
+  const CANON = { "nyc": "New York, NY", "new york": "New York, NY", "new york city": "New York, NY",
+    "sf": "San Francisco, CA", "san francisco": "San Francisco, CA", "la": "Los Angeles, CA",
+    "los angeles": "Los Angeles, CA", "dc": "Washington, DC", "washington dc": "Washington, DC" };
+  // Suggestions come from the jobs in the current tab and time range, so the
+  // counts match what you'll see after picking one.
+  let poolKey = "", pool = [];
+  function buildSuggestions() {
+    const key = state.tab + "|" + state.age;
+    if (key === poolKey) return;
+    poolKey = key;
+    const min = state.age ? Date.now() / 1000 - state.age * 86400 : 0;
+    pool = jobs.filter((j) => matchesTab(j) && (!min || when(j) >= min));
+    const roles = new Map(), companies = new Map(), places = new Map();
+    for (const j of pool) {
+      const r = roleOf(j.title || ""); if (r) tally(roles, r);
+      if (j.company) tally(companies, j.company.trim());
+      const seen = new Set();
+      for (const part of String(j.location || "").split(/;|\||\s\/\s|\n/)) {
+        if (/remote/i.test(part)) { if (!seen.has("remote")) { seen.add("remote"); tally(places, "Remote"); } continue; }
+        for (const p of RadarPlaces.parse(part)) {
+          const raw = p.label.trim();
+          const label = CANON[raw.toLowerCase()] || raw;
+          if (label.length < 3 && !p.state) continue;
+          if (seen.has(label.toLowerCase())) continue;
+          seen.add(label.toLowerCase()); tally(places, label, label === raw ? "" : raw);
+        }
+      }
+    }
+    roleItems = [...[...roles.values()].filter((x) => x.n >= 2).map((x) => ({ ...x, kind: "Role" })),
+                 ...[...companies.values()].map((x) => ({ ...x, kind: "Company" }))];
+    // "New York" + "New York, NY" -> just "New York, NY" when there's only one state for it.
+    const withState = new Map();
+    for (const x of places.values()) {
+      const m = x.label.match(/^(.+), ([A-Z]{2})$/);
+      if (m) { const c = m[1].toLowerCase(); withState.set(c, withState.has(c) ? null : x); }
+    }
+    for (const [city, x] of withState) {
+      const plain = places.get(city);
+      if (x && plain) { x.n += plain.n; x.alt = (x.alt + " " + plain.alt).trim(); places.delete(city); }
+    }
+    placeItems = [...places.values()].map((x) => ({ ...x, kind: "" }));
+  }
+
+  // Exact number of jobs (in the current tab/time) a suggestion would show.
+  function exactCount(it, isPlace) {
+    if (isPlace) {
+      const places = RadarPlaces.parse(it.label);
+      return pool.reduce((n, j) => n + (RadarPlaces.matches(j.location, places) ? 1 : 0), 0);
+    }
+    const words = it.label.toLowerCase().split(/\s+/).filter(Boolean);
+    return pool.reduce((n, j) => n + (words.every((w) => j._text.includes(w)) ? 1 : 0), 0);
+  }
+
+  // Rank: starts with what you typed > a word starts with it > contains it; then most jobs.
+  function rank(items, typed, isPlace, limit = 8) {
+    const t = typed.toLowerCase().trim();
+    if (!t) return [];
+    const out = [];
+    for (const it of items) {
+      const l = it.label.toLowerCase();
+      if (l === t) continue;
+      let i = l.indexOf(t);
+      // Also find "New York, NY" when you type "nyc".
+      if (i < 0 && it.alt && it.alt.split(" ").some((a) => a.startsWith(t))) i = 1;
+      if (i < 0) continue;
+      const score = i === 0 ? 0 : /[^a-z0-9]/.test(l[i - 1] || " ") ? 1 : 2;
+      out.push([score, -it.n, it]);
+    }
+    out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    return out.slice(0, limit * 2)
+      .map(([score, , it]) => ({ ...it, score, n: exactCount(it, isPlace) }))
+      .filter((it) => it.n > 0)
+      .sort((a, b) => a.score - b.score || b.n - a.n)
+      .slice(0, limit);
+  }
+
+  function highlight(label, typed) {
+    const i = label.toLowerCase().indexOf(typed.toLowerCase().trim());
+    if (i < 0 || !typed.trim()) return esc(label);
+    const n = typed.trim().length;
+    return esc(label.slice(0, i)) + "<b>" + esc(label.slice(i, i + n)) + "</b>" + esc(label.slice(i + n));
+  }
+
+  // The part of the location box you're typing now (after the last place).
+  function currentPlaceFragment(v) {
+    const parts = v.split(",");
+    const last = parts[parts.length - 1].trim();
+    const prevPlaces = RadarPlaces.parse(parts.slice(0, -1).join(","));
+    // "New York, NY" — a state code right after a city is part of that place, not a new search.
+    const prev = prevPlaces[prevPlaces.length - 1];
+    if (last.length <= 2 && prev && prev.city && !prev.state && /^[a-z]{1,2}$/i.test(last)) return "";
+    return last;
+  }
+
+  function attachSuggest(input, list, getItems, getTyped, pick, isPlace) {
+    let items = [], active = -1;
+    const close = () => { list.hidden = true; input.setAttribute("aria-expanded", "false"); active = -1; };
+    const paint = () => {
+      list.querySelectorAll("li").forEach((li, i) => li.setAttribute("aria-selected", i === active));
+      const el = list.children[active]; if (el) el.scrollIntoView({ block: "nearest" });
+    };
+    const open = () => {
+      const typed = getTyped();
+      buildSuggestions();
+      items = rank(getItems(), typed, isPlace);
+      if (!items.length) return close();
+      list.innerHTML = items.map((it, i) => `<li role="option" id="${list.id}-${i}" data-i="${i}">
+        <span class="s-text">${highlight(it.label, typed)}</span>
+        ${it.kind ? `<span class="s-kind">${it.kind}</span>` : ""}
+        <span class="s-n">${it.n.toLocaleString()} job${it.n === 1 ? "" : "s"}</span></li>`).join("");
+      list.hidden = false; input.setAttribute("aria-expanded", "true"); active = -1;
+    };
+    const choose = (i) => { if (items[i]) { pick(items[i]); close(); input.focus(); } };
+    input.addEventListener("input", open);
+    input.addEventListener("focus", open);
+    input.addEventListener("blur", () => setTimeout(close, 120));
+    input.addEventListener("keydown", (e) => {
+      if (list.hidden) { if (e.key === "ArrowDown") { open(); e.preventDefault(); } return; }
+      if (e.key === "ArrowDown") { active = (active + 1) % items.length; paint(); e.preventDefault(); }
+      else if (e.key === "ArrowUp") { active = (active - 1 + items.length) % items.length; paint(); e.preventDefault(); }
+      else if (e.key === "Enter" && active >= 0) { choose(active); e.preventDefault(); }
+      else if (e.key === "Escape") { close(); }
+    });
+    // mousedown (not click) so the choice lands before the box loses focus
+    list.addEventListener("mousedown", (e) => { const li = e.target.closest("li"); if (li) { e.preventDefault(); choose(+li.dataset.i); } });
+  }
+
+  attachSuggest($("q"), $("qList"), () => roleItems, () => $("q").value, (it) => {
+    $("q").value = it.label; state.q = it.label; shown = PAGE; render();
+  });
+  attachSuggest($("where"), $("whereList"), () => placeItems, () => currentPlaceFragment($("where").value), (it) => {
+    const v = $("where").value;
+    const cut = v.lastIndexOf(",");
+    const before = cut >= 0 ? v.slice(0, cut + 1) + " " : "";
+    $("where").value = (before + it.label + ", ").replace(/^\s+/, "");
+    state.where = $("where").value.trim().replace(/,$/, ""); shown = PAGE; render();
+  }, true);
   document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => { state.tab = b.dataset.tab; syncUI(); shown = PAGE; render(); });
   document.querySelectorAll("#when button").forEach((b) => b.onclick = () => { state.age = +b.dataset.age; syncUI(); shown = PAGE; render(); });
   $("list").addEventListener("click", (e) => { if (e.target.id === "moreBtn") { shown += PAGE; render(); } });
@@ -292,6 +463,7 @@ dialog code { background: var(--bg); border: 1px solid var(--line); border-radiu
     .then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
     .then((d) => {
       jobs = d.jobs.map((j) => ({ ...j, _text: (j.title + " " + j.company).toLowerCase(), _loc: (j.location || "").toLowerCase() }));
+      buildSuggestions();
       const mins = Math.round((Date.now() / 1000 - d.generated) / 60);
       $("sub").textContent = `${jobs.length.toLocaleString()} open jobs from company boards and student job lists · updated ${mins < 1 ? "just now" : mins < 60 ? mins + " min ago" : Math.round(mins / 60) + " h ago"}.`;
       render();

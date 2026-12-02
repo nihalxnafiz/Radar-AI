@@ -55,16 +55,24 @@
   function matchOne(location, p) {
     const loc = location || "";
     const lower = loc.toLowerCase();
-    if (p.city) {
-      const terms = [p.city, ...(ALIASES[p.city] || [])];
-      if (!terms.some((t) => has(lower, t))) return false;
-      if (!p.state) return true;
-      if (hasCode(loc, p.state) || lower.includes(STATES[p.state])) return true;
-      // Location names a different state (e.g. Portland, ME vs Portland, OR)? Then no.
-      const other = Object.keys(STATES).some((c) => c !== p.state && hasCode(loc, c));
-      return !other;
+    if (!p.city) return hasCode(loc, p.state) || lower.includes(STATES[p.state]);
+    const terms = [p.city, ...(ALIASES[p.city] || [])];
+    for (const t of terms) {
+      const re = new RegExp("(^|[^a-z])(" + esc(t) + ")(?=[^a-z]|$)", "gi");
+      let m;
+      while ((m = re.exec(loc))) {
+        if (!p.state) return true;
+        // Look only at what's written right after this city: "Portland, ME" vs "Portland, OR".
+        const after = loc.slice(m.index + m[0].length);
+        const code = after.match(/^\s*,\s*([A-Z]{2})(?![A-Za-z])/);
+        const name = after.match(/^\s*,\s*([A-Za-z]+(?: [A-Za-z]+)?)/);
+        const nameCode = name && (BY_NAME[name[1].toLowerCase()] || BY_NAME[name[1].toLowerCase().split(" ")[0]]);
+        if (code && STATES[code[1]]) { if (code[1] === p.state || terms.includes(code[1].toLowerCase())) return true; continue; }
+        if (nameCode && !ALIASES[name[1].toLowerCase()]) { if (nameCode === p.state) return true; continue; }
+        return true;   // no state written next to it (e.g. "NYC")
+      }
     }
-    return hasCode(loc, p.state) || lower.includes(STATES[p.state]);
+    return false;
   }
 
   // Empty list matches everything.
