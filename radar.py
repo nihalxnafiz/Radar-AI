@@ -416,10 +416,11 @@ def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = N
     jobs, errors = collect(cfg)
     for e in errors:
         print("  WARN could not read", e, file=sys.stderr)
-    if site:
-        write_export(cfg, jobs, errors, site)
 
     f = cfg.get("filters", {})
+    # No alert service set up? Then just record when each job first appeared
+    # (the website uses that to show the newest jobs).
+    channels = bool(os.environ.get("NTFY_TOPIC") or os.environ.get("DISCORD_WEBHOOK"))
     seen = load_seen(seen_path)
     # A source we've never seen before (first run ever, or a company you just
     # added) is saved quietly, so adding a company doesn't flood your phone.
@@ -436,6 +437,8 @@ def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = N
             if dry_run:
                 print(f"  MATCH {job.company} | {job.title} | {job.location} | {job.url}" + (f"  ({note})" if note else ""))
                 new_hits += 1
+            elif not channels:
+                pass
             elif source_key(job.uid) not in known_sources and not cfg.get("alert_on_first_run", False):
                 # First run: remember what is already open so you are not flooded.
                 print(f"  (first run, saved without alert) {job.company} | {job.title}")
@@ -455,6 +458,8 @@ def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = N
           f"New matches: {new_hits}.")
     if not dry_run:
         save_seen(seen_path, seen)
+    if site:
+        write_export(cfg, jobs, errors, site, seen)
     return 0
 
 
@@ -496,24 +501,27 @@ def export_jobs(cfg: dict, out: Path) -> int:
     jobs, errors = collect(cfg)
     for e in errors:
         print("  WARN could not read", e, file=sys.stderr)
-    write_export(cfg, jobs, errors, out)
+    write_export(cfg, jobs, errors, out, load_seen(HERE / "state" / "seen.json"))
     return 0
 
 
-def write_export(cfg: dict, jobs: list[Job], errors: list[str], out: Path) -> None:
+def write_export(cfg: dict, jobs: list[Job], errors: list[str], out: Path, seen: dict | None = None) -> None:
     """Write every current job (not just alert matches) as JSON for the search page."""
     max_age = cfg.get("export_max_age_days", 60)
     cutoff = time.time() - max_age * 86400
+    seen = seen or {}
     rows = []
     for j in jobs:
         if j.posted and j.posted < cutoff:
             continue
+        found = seen.get(j.uid)
         rows.append({
             "id": j.uid, "title": j.title, "company": j.company, "location": j.location,
             "url": j.url, "types": job_types_for_display(j), "terms": j.terms,
             "posted": int(j.posted) if j.posted else None, "source": j.source,
+            "found": int(found) if found else None,   # when the radar first saw it
         })
-    rows.sort(key=lambda r: r["posted"] or 0, reverse=True)
+    rows.sort(key=lambda r: r["posted"] or r["found"] or 0, reverse=True)
     payload = {
         "generated": int(time.time()),
         "sources": sorted({r["source"] for r in rows}),

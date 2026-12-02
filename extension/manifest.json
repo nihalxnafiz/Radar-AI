@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Radar Helper",
+  "version": "1.0.0",
+  "description": "Tells you about new jobs from your Radar site and fills in the basics of applications (you finish and submit).",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "action": { "default_title": "Radar Helper", "default_popup": "popup.html" },
+  "background": { "service_worker": "background.js", "type": "module" },
+  "permissions": ["storage", "activeTab", "scripting", "alarms", "notifications"],
+  "host_permissions": [
+    "https://nihalxnafiz.github.io/*",
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*"
+  ],
+  "commands": {
+    "fill-application": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Fill this application"
+    }
+  }
+}

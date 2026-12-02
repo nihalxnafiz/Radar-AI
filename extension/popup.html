@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Radar Helper</title>
+<link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icons/icon32.png" alt="" width="22" height="22">
+    <b>Radar Helper</b>
+    <a id="openRadar" target="_blank" href="#">Open Radar ↗</a>
+  </header>
+
+  <nav role="tablist">
+    <button role="tab" data-tab="fill" aria-selected="true">Fill</button>
+    <button role="tab" data-tab="info" aria-selected="false">My info</button>
+    <button role="tab" data-tab="alerts" aria-selected="false">Alerts <span id="unreadDot" hidden></span></button>
+  </nav>
+
+  <!-- ===== Fill ===== -->
+  <section id="tab-fill">
+    <div id="welcome" class="note" hidden>
+      <b>Welcome!</b> Add your info once (name, email, resume…). Then, on any job application,
+      click <b>Fill this application</b> and finish the rest yourself.
+    </div>
+    <button id="fillBtn" class="big">Fill this application</button>
+    <p id="fillMsg" class="msg" role="status"></p>
+    <p class="hint">Fills your basic info and attaches your resume. It <b>never submits</b> — you check, answer the other questions, and send it.<br>Shortcut: <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd></p>
+    <div id="recentWrap" hidden>
+      <h3>New for you</h3>
+      <ul id="recent"></ul>
+    </div>
+  </section>
+
+  <!-- ===== My info ===== -->
+  <section id="tab-info" hidden>
+    <form id="info" autocomplete="on">
+      <div class="grid">
+        <label>First name<input name="firstName" autocomplete="given-name"></label>
+        <label>Last name<input name="lastName" autocomplete="family-name"></label>
+      </div>
+      <label>Email<input name="email" type="email" autocomplete="email"></label>
+      <div class="grid">
+        <label>Phone<input name="phone" type="tel" autocomplete="tel"></label>
+        <label>City, State<input name="city" placeholder="Boston, MA"></label>
+      </div>
+      <label>LinkedIn<input name="linkedin" placeholder="https://linkedin.com/in/…"></label>
+      <div class="grid">
+        <label>GitHub<input name="github" placeholder="https://github.com/…"></label>
+        <label>Website<input name="website" placeholder="optional"></label>
+      </div>
+      <label>School<input name="school" placeholder="Your university"></label>
+      <div class="grid">
+        <label>Degree<input name="degree" placeholder="Bachelor's"></label>
+        <label>Major<input name="major" placeholder="Computer Science"></label>
+      </div>
+      <div class="grid">
+        <label>Graduation<input name="gradDate" placeholder="May 2028"></label>
+        <label>GPA<input name="gpa" placeholder="optional"></label>
+      </div>
+      <div class="resume">
+        <span>Resume</span>
+        <div id="resumeBox">
+          <span id="resumeName" class="muted">No file yet</span>
+          <label class="btn small">Choose PDF/Word<input id="resumeFile" type="file" accept=".pdf,.doc,.docx" hidden></label>
+          <button type="button" id="resumeRemove" class="linkish" hidden>Remove</button>
+        </div>
+      </div>
+      <p class="hint">Saved only in this browser, on this computer. Your resume is only sent when <i>you</i> submit an application.</p>
+      <p id="savedMsg" class="msg ok" role="status"></p>
+    </form>
+  </section>
+
+  <!-- ===== Alerts ===== -->
+  <section id="tab-alerts" hidden>
+    <label class="switch"><input type="checkbox" id="alertsOn"> <span>Tell me about new jobs</span></label>
+    <div id="alertPrefs">
+      <label>What kind
+        <select id="aType">
+          <option value="internship">Internships</option>
+          <option value="full-time">Full-time / new grad</option>
+          <option value="part-time">Part-time</option>
+          <option value="any">Any</option>
+        </select>
+      </label>
+      <label>Keywords <span class="muted">(optional, comma-separated)</span>
+        <input id="aKeywords" placeholder="software, data, robotics">
+      </label>
+      <label>Location <span class="muted">(optional)</span>
+        <input id="aLocation" placeholder="boston, remote">
+      </label>
+    </div>
+    <p class="hint">Checks your Radar site every 15 minutes while your browser is open and pops up a notification for new matches.</p>
+    <div class="row">
+      <button id="checkNow" class="btn small">Check now</button>
+      <span id="lastCheck" class="muted"></span>
+    </div>
+    <p id="alertMsg" class="msg" role="status"></p>
+  </section>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

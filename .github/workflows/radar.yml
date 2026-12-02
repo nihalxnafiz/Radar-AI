@@ -6,7 +6,7 @@ on:
   workflow_dispatch:           # adds a "Run workflow" button for testing
   push:
     branches: [main]
-    paths: ["config.toml", "radar.py", "web/**"]   # update right away when you edit settings
+    paths: ["config.toml", "radar.py", "web/**", "extension/**"]   # update right away when you edit settings
 
 permissions:
   contents: write              # lets the job save state/seen.json back to the repo
@@ -31,7 +31,7 @@ jobs:
       - name: Run tests
         run: python -m unittest discover tests
 
-      - name: Check job boards, send alerts, build website data
+      - name: Check job boards and build the website
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
@@ -40,6 +40,8 @@ jobs:
         run: |
           mkdir -p site
           cp web/index.html site/index.html
+          cp -r extension "$RUNNER_TEMP/radar-helper"
+          (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/site/radar-helper.zip" radar-helper)
           python radar.py --site site/jobs.json
 
       - name: Save what has been seen

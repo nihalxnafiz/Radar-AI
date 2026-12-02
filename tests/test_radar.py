@@ -107,6 +107,26 @@ class TestFilters(unittest.TestCase):
 
 
 class TestRun(unittest.TestCase):
+    def setUp(self):
+        patcher = mock.patch.dict(radar.os.environ, {"NTFY_TOPIC": "test-topic"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_no_alert_service_just_records_jobs(self):
+        cfg = {"filters": FILTERS, "companies": [], "lists": []}
+        job = radar.Job(uid="x:1", company="C", title="Software Intern Summer 2027", url="u")
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(radar.os.environ, {}, clear=True):
+            state = Path(d) / "seen.json"
+            state.write_text(json.dumps({"x:0": 1.0}))
+            site = Path(d) / "jobs.json"
+            with mock.patch.object(radar, "collect", return_value=([job], [])), \
+                 mock.patch.object(radar, "alert") as alert:
+                radar.run(cfg, state, site=site)
+                alert.assert_not_called()
+            self.assertIn("x:1", json.loads(state.read_text()))
+            (row,) = json.loads(site.read_text())["jobs"]
+            self.assertIsInstance(row["found"], int)
+
     def test_first_run_saves_quietly_then_alerts_only_new(self):
         cfg = {"filters": FILTERS, "companies": [], "lists": []}
         with tempfile.TemporaryDirectory() as d:
