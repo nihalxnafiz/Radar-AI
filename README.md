@@ -22,7 +22,7 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
   to stay inside the free plan. Free key at developer.adzuna.com, then add repository secrets `ADZUNA_APP_ID`
   and `ADZUNA_APP_KEY` (Settings → Secrets and variables → Actions).
 
-LinkedIn, Handshake and Indeed don't allow automatic checking, so the website has
+LinkedIn, Handshake, Wellfound and Indeed don't allow automatic checking, so the website has
 one-click links that run your same search on them.
 
 
@@ -100,7 +100,7 @@ python -m unittest discover tests
 - **Official public APIs only.** Jobs come from each job system's documented public job-board API
   (Greenhouse, Lever, Ashby, SmartRecruiters), Adzuna's official API, and public lists on GitHub.
   Radar never uses private or unofficial APIs, never pretends to be a browser, and never scrapes
-  sites that don't allow it (that's why LinkedIn, Handshake and Indeed are links, not sources).
+  sites that don't allow it (that's why LinkedIn, Handshake, Wellfound and Indeed are links, not sources).
 - **No secrets in the repo, ever.** Keys (Adzuna, alerts) go in Settings → Secrets and variables →
   Actions, where GitHub keeps them encrypted. Your personal info and resume stay in Radar Helper on
   your own computer and are never uploaded anywhere.

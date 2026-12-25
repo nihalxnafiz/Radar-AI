@@ -8,6 +8,7 @@
       {"title": "Job sites", "links": [
         {"label": "LinkedIn", "href": "https://www.linkedin.com/jobs/"},
         {"label": "Handshake", "href": "https://app.joinhandshake.com/job-search"},
+        {"label": "Wellfound", "href": "https://wellfound.com/jobs"},
         {"label": "Indeed", "href": "https://www.indeed.com/"},
         {"label": "Google Jobs", "href": "https://www.google.com/search?ibp=htl;jobs&q=jobs"}
       ]},

@@ -48,9 +48,14 @@ function Elsewhere({ tab, q, where }) {
   const typeWord = { internship: 'internship', 'part-time': 'part time' }[tab] || '';
   const kw = [q, typeWord].filter(Boolean).join(' ');
   const jt = { internship: 'I', 'full-time': 'F', 'part-time': 'P' }[tab] || '';
+  // Wellfound (startup jobs) uses readable addresses: /role/l/<role>/<city>, /role/<role>, /location/<city>.
+  const slug = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const role = slug(q), city = slug((where || '').split(/[,;]/)[0]);
+  const wellfound = 'https://wellfound.com/' + (role && city ? `role/l/${role}/${city}` : role ? `role/${role}` : city ? `location/${city}` : 'jobs');
   const links = [
     ['LinkedIn', `https://www.linkedin.com/jobs/search/?keywords=${e(q)}${where ? '&location=' + e(where) : ''}${jt ? '&f_JT=' + jt : ''}&f_TPR=r604800&sortBy=DD`],
     ['Handshake', `https://app.joinhandshake.com/job-search?query=${e(kw)}`],
+    ['Wellfound', wellfound],
     ['Indeed', `https://www.indeed.com/jobs?q=${e(kw)}&l=${e(where)}&sort=date&fromage=7`],
     ['Google', `https://www.google.com/search?ibp=htl;jobs&q=${e((kw || 'jobs') + ' jobs' + (where ? ' ' + where : ''))}`],
   ];
