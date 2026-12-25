@@ -260,7 +260,7 @@ class TestCacheAndLocations(unittest.TestCase):
             first, _ = radar.collect(cfg, cache)
             second, _ = radar.collect(cfg, cache)
             radar.collect(cfg, cache)
-        self.assertEqual(calls, ["W0", "W1", "W2", "W3", "W4"])   # 3, then 2, then none (all fresh)
+        self.assertEqual(sorted(calls), ["W0", "W1", "W2", "W3", "W4"])   # 3, then 2, then none (all fresh); read in parallel
         self.assertEqual((len(first), len(second)), (3, 5))
 
     def test_adzuna_locations(self):
@@ -295,6 +295,20 @@ class TestCacheAndLocations(unittest.TestCase):
                           ("JPN - Tokyo, Japan", "Tokyo, Japan"),
                           ("New York, New York, United States; Austin, Texas", "New York, NY; Austin, TX")]:
             self.assertEqual(radar.tidy_location(raw), want)
+
+    def test_locations_cleaned(self):
+        for raw, want in [("NYC", "New York, NY"), ("SF, SEA, NYC, CHI", "San Francisco, CA; Seattle, WA; New York, NY; Chicago, IL"),
+                          ("Dublin", "Dublin, Ireland"), ("Brooklyn, NY (Rent the Runway HQ)", "Brooklyn, NY"),
+                          ("Munchen, BY", "Munich, Germany"), ("Germany - Berlin", "Berlin, Germany"),
+                          ("Washington, D.C.", "Washington, DC"), ("TBD", ""), ("N/A", ""), ("Hybrid (NYC)", "Hybrid (NYC)"),
+                          ("Los Angeles, New York", "Los Angeles, CA; New York, NY"), ("New York, New York", "New York, NY"),
+                          ("SF, LA, Sunnyvale, CA", "San Francisco, CA; Los Angeles, CA; Sunnyvale, CA"),
+                          ("New Orleans, LA, Austin, TX", "New Orleans, LA; Austin, TX"),
+                          ("Arlington County, Arlington, VA", "Arlington, VA"),
+                          ("New York, NY, London, United Kingdom", "New York, NY; London, United Kingdom"),
+                          ("Bengaluru, Karnataka, India", "Bengaluru, Karnataka, India"), ("Paris, TX", "Paris, TX"),
+                          ("Dublin, OH", "Dublin, OH"), ("Austin, TX (+2 more)", "Austin, TX (+2 more)")]:
+            self.assertEqual(radar.clean_location(raw), want, raw)
 
 def urllib_error():
     import urllib.error

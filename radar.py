@@ -171,6 +171,103 @@ def _us_state_city(words: list[str]) -> str | None:
 
 _US_NAMES = ("united states", "united states of america", "usa", "us")
 
+# Shorthand and bare city names boards use, as one clear place each.
+_PLACE_ALIASES = {k.lower(): v for k, v in {
+    "NYC": "New York, NY", "New York": "New York, NY", "New York City": "New York, NY", "Brooklyn": "Brooklyn, NY",
+    "SF": "San Francisco, CA", "San Francisco": "San Francisco, CA", "San Fransisco": "San Francisco, CA", "South SF": "South San Francisco, CA",
+    "SEA": "Seattle, WA", "Seattle": "Seattle, WA", "CHI": "Chicago, IL", "Chicago": "Chicago, IL",
+    "LA": "Los Angeles, CA", "Los Angeles": "Los Angeles, CA", "Boston": "Boston, MA", "Austin": "Austin, TX",
+    "Dallas": "Dallas, TX", "Denver": "Denver, CO", "Atlanta": "Atlanta, GA", "Miami": "Miami, FL",
+    "DC": "Washington, DC", "Washington DC": "Washington, DC", "Palo Alto": "Palo Alto, CA",
+    "London": "London, United Kingdom", "Dublin": "Dublin, Ireland", "Toronto": "Toronto, Canada",
+    "Vancouver": "Vancouver, Canada", "Montreal": "Montreal, Canada", "Sydney": "Sydney, Australia",
+    "Melbourne": "Melbourne, Australia", "Tokyo": "Tokyo, Japan", "Singapore": "Singapore",
+    "Paris": "Paris, France", "Berlin": "Berlin, Germany", "Munich": "Munich, Germany",
+    "Amsterdam": "Amsterdam, Netherlands", "Madrid": "Madrid, Spain", "Barcelona": "Barcelona, Spain",
+    "Milan": "Milan, Italy", "Stockholm": "Stockholm, Sweden", "Zurich": "Zurich, Switzerland",
+    "Bengaluru": "Bengaluru, India", "Bangalore": "Bengaluru, India", "Mumbai": "Mumbai, India",
+    "Mexico City": "Mexico City, Mexico", "São Paulo": "São Paulo, Brazil", "Sao Paulo": "São Paulo, Brazil",
+    "Tel Aviv": "Tel Aviv, Israel", "Seoul": "Seoul, South Korea",
+    "King Abdullah Economic City": "King Abdullah Economic City, Saudi Arabia",
+}.items()}
+_COUNTRY_NAMES = {"United Kingdom", "UK", "Canada", "India", "Germany", "France", "Ireland", "Japan", "Australia",
+                  "Netherlands", "Spain", "Italy", "Mexico", "Brazil", "Singapore", "Israel", "Switzerland",
+                  "Sweden", "Poland", "China", "South Korea", "Philippines", "United Arab Emirates", "UAE"}
+_SHORTHAND = {"NYC", "SF", "LA", "SEA", "CHI", "DC", "SOUTH SF"}
+_GERMAN_STATES = {"BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"}
+_DE_CITY = {"munchen": "Munich", "münchen": "Munich", "koln": "Cologne", "köln": "Cologne"}
+_JUNK_PLACES = {"tbd", "n/a", "na", "tba", "-", "various", "multiple locations", "location"}
+
+
+def clean_location(loc: str) -> str:
+    """Tidy what boards write into one clear form: 'NYC' -> 'New York, NY', 'Dublin' ->
+    'Dublin, Ireland', 'SF, SEA, NYC' -> three places, 'Munchen, BY' -> 'Munich, Germany',
+    'Brooklyn, NY (HQ)' -> 'Brooklyn, NY', 'TBD' -> ''."""
+    loc = re.sub(r"\s+", " ", (loc or "").strip())
+    loc = re.sub(r"(?i)\s+(?:or|/|\|)\s+", "; ", loc)                        # "Sydney or Melbourne", "London / Dublin"
+    loc = re.sub(r"\b([A-Za-z ]+)/([A-Za-z ]+)\b",                           # "Dublin/London" (not "Derry/Londonderry")
+                 lambda m: f"{m.group(1)}; {m.group(2)}" if m.group(1).strip().lower() in _PLACE_ALIASES
+                 and m.group(2).strip().lower() in _PLACE_ALIASES else m.group(0), loc)
+    loc = re.sub(r"\bNew York City, (?:NY|New York|United States)\b", "New York, NY", loc)
+    if ";" in loc:
+        return "; ".join(x for x in (clean_location(p) for p in loc.split(";")) if x)
+    loc = re.sub(r"\bD\.C\.?(?=$|[,\s])", "DC", loc)                    # Washington, D.C.
+    base = re.sub(r"\s*\((?!\+\d+ more)[^)]*\)", "", loc).strip(" ,")    # "(Rent the Runway HQ)"
+    if base and not re.fullmatch(r"(?i)hybrid|remote|on-?site|in[- ]office", base):   # keep "Hybrid (NYC)"
+        loc = base
+    if loc.lower() in _JUNK_PLACES:
+        return ""
+    m = re.fullmatch(r"([A-Za-z .]+?) - ([^,]+)", loc)                     # "Germany - Berlin"
+    if m and m.group(1).lower() not in _US_STATES and m.group(1) in {*ADZUNA_COUNTRIES.values(), "Japan", "Ireland", "Israel", "Sweden"}:
+        loc = f"{m.group(2).strip()}, {m.group(1)}"
+    m = re.fullmatch(r"([^,]+), ([A-Z]{2})", loc)                          # "Munchen, BY" (German state codes)
+    if m and m.group(2) in _GERMAN_STATES and m.group(2).lower() not in {v.lower() for v in _US_STATES.values()}:
+        city = _DE_CITY.get(m.group(1).lower(), m.group(1))
+        return f"{city}, Germany"
+    m = re.fullmatch(r"(.+), 0?\d{1,2}", loc)                             # "King Abdullah Economic City, 02"
+    if m:
+        loc = m.group(1)
+    loc = re.sub(r"^[^,]+ County, (?=[^,]+, [A-Z]{2}$)", "", loc)          # "Arlington County, Arlington, VA"
+    if "Germany" in loc:                                                     # "München, BY, Germany"
+        first, _, rest = loc.partition(",")
+        loc = _DE_CITY.get(first.strip().lower(), first.strip()) + ("," + rest if rest else "")
+    parts = [x.strip() for x in loc.split(",") if x.strip()]
+    if len(parts) == 2 and parts[1].lower() in _US_NAMES:                    # "San Francisco, United States"
+        us_city = _PLACE_ALIASES.get(parts[0].lower(), "")
+        if re.search(r", [A-Z]{2}$", us_city):
+            return us_city
+    if len(parts) == 2 and parts[1] == "NY" and parts[0].lower() in _PLACE_ALIASES:   # "San Francisco, NY" = SF + NYC
+        city = _PLACE_ALIASES[parts[0].lower()]
+        if re.search(r", (?!NY)[A-Z]{2}$", city):
+            return f"{city}; New York, NY"
+    # A list of shorthand / big-city names: "SF, SEA, NYC, CHI", "Los Angeles, New York".
+    # ("New York, New York" comes out as one place, since both give "New York, NY".)
+    pieces = [x.strip() for x in loc.split(",") if x.strip()]
+    if pieces and all(x.lower() in _PLACE_ALIASES for x in pieces):
+        return "; ".join(dict.fromkeys(_PLACE_ALIASES[x.lower()] for x in pieces))
+    # Mixed lists: "SF, Mountain View, CA, NYC" / "Seattle, WA, Arlington County, Arlington, VA".
+    codes = {v for v in _US_STATES.values()}
+    is_state = lambda x: x in codes or x.lower() in _US_STATES
+    if len(pieces) >= 3 and (any(x.upper() in _SHORTHAND for x in pieces) or sum(map(is_state, pieces)) >= 2):
+        out, i = [], 0
+        while i < len(pieces):
+            x = pieces[i]
+            if x.lower().endswith(" county"):                    # "Arlington County, Arlington, VA"
+                i += 1
+                continue
+            if x.upper() in _SHORTHAND:                          # "LA" here is Los Angeles, not Louisiana
+                out.append(_PLACE_ALIASES[x.lower()])
+                i += 1
+                continue
+            if i + 1 < len(pieces) and (is_state(pieces[i + 1]) or pieces[i + 1] in _COUNTRY_NAMES):
+                out.append(tidy_location(f"{x}, {pieces[i + 1]}"))
+                i += 2
+                continue
+            out.append(_PLACE_ALIASES.get(x.lower(), x))
+            i += 1
+        return "; ".join(dict.fromkeys(out))
+    return tidy_location(loc)
+
 
 def tidy_location(loc: str) -> str:
     """One US place in the usual 'City, ST' form, whatever the board wrote:
@@ -557,7 +654,7 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
         # Only normal web links: a 'javascript:' or 'data:' link from an outside list never reaches the site.
         if not re.match(r"https?://", j.url or "", re.I):
             continue
-        j.location = tidy_location(j.location)
+        j.location = clean_location(j.location)
         unique.setdefault(j.uid, j)
     return list(unique.values()), errors
 
