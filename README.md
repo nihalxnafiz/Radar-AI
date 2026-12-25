@@ -78,6 +78,6 @@ python -m unittest discover tests
 - Everything in this repo is public (code and `config.toml`). Your info and resume live only
   in the extension, never in the repo. Don't put personal details in `apply-kit.md` here.
 - GitHub turns off scheduled runs in repos with no activity for 60 days. The radar commits
-  `state/seen.json` as it runs, which keeps it on; if it ever stops, click **Enable workflow**
+  its memory to the `radar-state` branch as it runs, which keeps it on; if it ever stops, click **Enable workflow**
   in the Actions tab.
 - Phone alerts (ntfy) still work if you ever add an `NTFY_TOPIC` secret, but you don't need them.

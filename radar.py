@@ -433,6 +433,7 @@ def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = N
     # added) is saved quietly, so adding a company doesn't flood your phone.
     known_sources = {source_key(k) for k in seen}
     now = time.time()
+    first_seen = sum(1 for j in jobs if j.uid not in seen)
     new_hits = 0
     max_alerts = cfg.get("max_alerts_per_run", 15)
 
@@ -467,7 +468,32 @@ def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = N
         save_seen(seen_path, seen)
     if site:
         write_export(cfg, jobs, errors, site, seen)
+    write_summary(cfg, jobs, errors, first_seen)
     return 0
+
+
+def write_summary(cfg: dict, jobs: list[Job], errors: list[str], first_seen: int) -> None:
+    """Per-source counts and failures: printed, and shown on the GitHub Actions run page."""
+    by_source: dict[str, int] = {}
+    for j in jobs:
+        by_source[j.source or "?"] = by_source.get(j.source or "?", 0) + 1
+    lines = [f"Jobs: {len(jobs)} ({first_seen} new this run) from {len(by_source)} sources. Failed: {len(errors)}."]
+    lines += [f"  {n:6d}  {name}" for name, n in sorted(by_source.items(), key=lambda kv: -kv[1])]
+    lines += [f"  FAILED  {e}" for e in errors]
+    if not adzuna_keys() and cfg.get("searches"):
+        lines.append("  (Adzuna searches skipped: ADZUNA_APP_ID / ADZUNA_APP_KEY not set)")
+    print("\n".join(lines))
+    path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+    md = [f"### Radar run: {len(jobs):,} jobs, {first_seen:,} new, {len(errors)} failed", ""]
+    if errors:
+        md += ["**Failed sources**", ""] + [f"- {e}" for e in errors] + [""]
+    if not adzuna_keys() and cfg.get("searches"):
+        md += ["_Adzuna searches skipped: no API key set._", ""]
+    md += ["| Jobs | Source |", "|---:|---|"] + [f"| {n:,} | {name} |" for name, n in sorted(by_source.items(), key=lambda kv: -kv[1])]
+    with open(path, "a", encoding="utf-8") as f:
+        f.write("\n".join(md) + "\n")
 
 
 def check_boards(cfg: dict) -> int:

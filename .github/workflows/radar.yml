@@ -43,6 +43,18 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
 
+      # The radar's memory (which jobs it has seen, and when each first appeared) lives on
+      # its own branch, radar-state, so main only holds real changes.
+      - name: Load what has been seen
+        run: |
+          mkdir -p state
+          if git fetch -q --depth=1 origin radar-state 2>/dev/null; then
+            git show FETCH_HEAD:seen.json > state/seen.json
+            echo "Loaded state/seen.json from the radar-state branch"
+          else
+            echo "No radar-state branch yet; starting fresh"
+          fi
+
       - name: Check job boards and build the website
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
@@ -57,14 +69,16 @@ jobs:
           (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/site/radar-helper.zip" radar-helper)
           python radar.py --site site/jobs.json
 
+      # Saved as a single commit that replaces the last one, so radar-state never grows
+      # and main gets no bot commits. Pushes still count as activity, which keeps
+      # GitHub from pausing the 15-minute schedule.
       - name: Save what has been seen
         run: |
-          git config user.name "job-radar-bot"
-          git config user.email "job-radar-bot@users.noreply.github.com"
-          git add state/seen.json
-          git diff --cached --quiet || git commit -m "radar: update seen jobs"
-          git pull --rebase --autostash || true
-          git push
+          blob=$(git hash-object -w state/seen.json)
+          tree=$(printf '100644 blob %s\tseen.json\n' "$blob" | git mktree)
+          commit=$(git -c user.name="job-radar-bot" -c user.email="job-radar-bot@users.noreply.github.com" \
+            commit-tree "$tree" -m "radar: seen jobs as of $(date -u +%Y-%m-%dT%H:%MZ)")
+          git push -q -f origin "$commit:refs/heads/radar-state"
 
       - uses: actions/upload-pages-artifact@v4
         with:
