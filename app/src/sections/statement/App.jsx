@@ -1,3 +1,4 @@
+'use client';
 import { useJobs, updatedText, when } from '../../data.js';
 import { RadarMark } from '../hero-and-navigation/App.jsx';
 

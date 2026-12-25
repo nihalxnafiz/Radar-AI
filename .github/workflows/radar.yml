@@ -37,8 +37,11 @@ jobs:
       - name: Run tests
         run: python -m unittest discover tests
 
-      - name: Build the website
+      - name: Build the website (Next.js, exported as a static site to app/out)
         working-directory: app
+        env:
+          BASE_PATH: /Radar-AI          # the site lives at nihalxnafiz.github.io/Radar-AI
+          NEXT_TELEMETRY_DISABLED: 1
         run: |
           npm ci --no-audit --no-fund
           npm run build
@@ -64,7 +67,7 @@ jobs:
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
         run: |
           mkdir -p site
-          cp -r app/dist/. site/
+          cp -r app/out/. site/
           cp extension/places.js site/places.js
           cp -r extension "$RUNNER_TEMP/radar-helper"
           (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/site/radar-helper.zip" radar-helper)

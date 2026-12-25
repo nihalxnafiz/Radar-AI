@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+'use client';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Places } from '../../data.js';
 
 // Every country and every city/town with 15,000+ people (GeoNames), loaded the first
@@ -177,12 +178,11 @@ function Highlight({ label, typed }) {
   return <>{label.slice(0, i)}<b>{label.slice(i, i + t.length)}</b>{label.slice(i + t.length)}</>;
 }
 
-let uid = 0;
 export default function SuggestInput({ kind, value, pool, vocab, placeholder, onChange, inputRef }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const id = useRef('suggest-' + ++uid).current;
+  const id = 'suggest' + useId().replace(/:/g, '');   // same on the server and in the browser
   const ownRef = useRef(null);
   const ref = inputRef || ownRef;
   const listRef = useRef(null);

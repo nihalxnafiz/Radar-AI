@@ -1,3 +1,4 @@
+'use client';
 import { useEffect, useRef } from 'react';
 
 // Install card in the event-card layout. The background video slot is a live

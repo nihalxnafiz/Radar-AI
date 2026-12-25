@@ -309,6 +309,14 @@ class TestWorkday(unittest.TestCase):
                 jobs, _ = radar.collect(cfg, cache)
         self.assertEqual((calls, len(jobs)), (["S0", "S1", "S2"], 3))    # 2 per run, then all fresh
 
+    def test_us_locations_tidied(self):
+        for raw, want in [("New York, New York, United States", "New York, NY"), ("California - San Francisco", "San Francisco, CA"),
+                          ("Kansas City, Missouri", "Kansas City, MO"), ("Tbilisi, Georgia", "Tbilisi, Georgia"),
+                          ("Atlanta, Georgia, USA", "Atlanta, GA"), ("Purchase New York (+1 more)", "Purchase, NY (+1 more)"),
+                          ("Fort Washington", "Fort Washington"), ("London, United Kingdom", "London, United Kingdom"),
+                          ("San Francisco, New York, Seattle", "San Francisco, New York, Seattle")]:
+            self.assertEqual(radar.tidy_location(raw), want)
+
 def urllib_error():
     import urllib.error
     return urllib.error.URLError("HTTP 429")

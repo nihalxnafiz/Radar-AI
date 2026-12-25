@@ -202,6 +202,44 @@ def _us_state_city(words: list[str]) -> str | None:
     return None
 
 
+_US_NAMES = ("united states", "united states of america", "usa", "us")
+
+
+def tidy_location(loc: str) -> str:
+    """One US place in the usual 'City, ST' form, whatever the board wrote:
+    'New York, New York, United States' / 'New York - New York' / 'Kansas City, Missouri'.
+    Anything else (other countries, lists of cities) is left alone."""
+    loc = (loc or "").strip()
+    if not loc or re.search(r"[;|/]", loc):
+        return loc
+    more = re.search(r"\s*\(\+\d+ more\)$", loc)
+    tail = more.group(0) if more else ""
+    core = loc[: len(loc) - len(tail)]
+    parts = [x.strip() for x in core.split(",") if x.strip()]
+    us = bool(parts) and parts[-1].lower() in _US_NAMES
+    if us:
+        parts = parts[:-1]
+    if len(parts) == 1 and " - " in parts[0]:                 # "New York - Pearl River"
+        a, b = [x.strip() for x in parts[0].split(" - ", 1)]
+        if a.lower() in _US_STATES and (a.lower() != "georgia" or us):
+            return f"{b}, {_US_STATES[a.lower()]}" + tail
+    if len(parts) == 2:
+        st = parts[1].lower()
+        # Georgia is also a country: only treat it as the state when the post says United States.
+        if st in _US_STATES and (st != "georgia" or us):
+            return f"{parts[0]}, {_US_STATES[st]}" + tail
+        if re.fullmatch(r"[A-Z]{2}", parts[1]):
+            return f"{parts[0]}, {parts[1]}" + tail
+    if len(parts) == 1 and not us and parts[0].lower() not in _US_STATES:
+        words = parts[0].split()
+        for n in (3, 2, 1):                                     # "Purchase New York"
+            st = " ".join(words[-n:]).lower()
+            # Skip names that end cities too: Fort Washington, West Virginia, Georgia (country).
+            if len(words) > n and st in _US_STATES and st not in ("georgia", "washington", "virginia"):
+                return f"{' '.join(words[:-n])}, {_US_STATES[st]}" + tail
+    return loc
+
+
 def _city_country(words: list[str]) -> str:
     """['Bangalore', 'India'] or ['Japan', 'Tokyo'] -> 'Bangalore, India' / 'Tokyo, Japan'."""
     for n in (3, 2, 1):
@@ -241,6 +279,8 @@ def _workday_location(text: str, path: str) -> str:
         return text
     slug = (path.split("/job/", 1)[1].split("/", 1)[0] if "/job/" in path else "")
     parts = [x for x in slug.split("-") if x]
+    if len(parts) >= 4 and parts[:2] == ["United", "States"]:
+        parts = ["US"] + parts[2:]                                     # United-States-New-York-New-York-City
     if len(parts) >= 3 and parts[0] in ("US", "USA"):
         main = _us_state_city(parts[1:]) or " ".join(parts[1:])        # US-CA-Santa-Clara, US-Arizona-Phoenix
     else:
@@ -668,6 +708,7 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
     # The same job can appear twice (e.g. two overlapping searches).
     unique = {}
     for j in jobs:
+        j.location = tidy_location(j.location)
         unique.setdefault(j.uid, j)
     return list(unique.values()), errors
 

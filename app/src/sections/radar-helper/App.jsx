@@ -1,3 +1,4 @@
+'use client';
 import { useEffect, useRef, useState } from 'react';
 import helperShot from './helper.webp';
 
@@ -37,7 +38,7 @@ export default function App() {
           <strong>{title}</strong><span>{description}</span>
         </div>)}
       </div>
-      <img className="sana-photo" src={helperShot} width="2200" height="1240" alt="Radar Helper: the Fill tab with new jobs, and the My info tab" />
+      <img className="sana-photo" src={helperShot.src ?? helperShot} width="2200" height="1240" alt="Radar Helper: the Fill tab with new jobs, and the My info tab" />
     </section>
   </main>;
 }

@@ -1,3 +1,4 @@
+'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useJobs, when, ago, matchesTab, updatedText, store, Places } from '../../data.js';
 import SuggestInput from './SuggestInput.jsx';
@@ -23,8 +24,8 @@ function dayGroup(t) {
   return 'Older';
 }
 
-function readHash() {
-  const p = new URLSearchParams(location.hash.slice(1));
+function readHash(hash = location.hash) {
+  const p = new URLSearchParams(hash.slice(1));
   return {
     tab: TABS.some(([t]) => t === p.get('tab')) ? p.get('tab') : 'internship',
     q: p.get('q') || '', where: p.get('where') || '',
@@ -58,14 +59,17 @@ function Elsewhere({ tab, q, where }) {
 
 export default function App() {
   const { data, error } = useJobs();
-  const [s, setS] = useState(readHash);
+  // Start from the defaults (what the server pre-renders), then apply the #hash once loaded.
+  const [s, setS] = useState(() => readHash(''));
   const [shown, setShown] = useState(PAGE);
   const lastVisit = useRef(store.get('radar.lastVisit', 0)).current;
   const sectionRef = useRef(null);
   const qRef = useRef(null);
   const update = (patch) => { setS((prev) => ({ ...prev, ...patch })); setShown(PAGE); };
 
-  useEffect(() => { writeHash(s); }, [s]);
+  const loaded = useRef(false);
+  useEffect(() => { setS(readHash()); }, []);
+  useEffect(() => { if (loaded.current) writeHash(s); else loaded.current = true; }, [s]);
   useEffect(() => {
     // Menu links like "#tab=part-time" switch the tab and bring the list into view.
     const onHash = () => {
@@ -77,7 +81,7 @@ export default function App() {
     return () => removeEventListener('hashchange', onHash);
   }, []);
   useEffect(() => { if (data) store.set('radar.lastVisit', Math.floor(Date.now() / 1000)); }, [data]);
-  const arrivedWithSearch = useRef(location.hash.includes('=')).current;
+  const arrivedWithSearch = useRef(typeof location !== 'undefined' && location.hash.includes('=')).current;
   useEffect(() => {
     if (data && arrivedWithSearch) sectionRef.current?.scrollIntoView({ block: 'start' });
   }, [data]);

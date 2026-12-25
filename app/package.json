@@ -6,20 +6,19 @@
   "scripts": {
     "places": "node scripts/world-places.mjs",
     "predev": "node scripts/world-places.mjs",
-    "dev": "vite",
+    "dev": "next dev",
     "prebuild": "node scripts/world-places.mjs",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "next build",
+    "start": "npx serve out"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@vitejs/plugin-react": "4.3.4",
     "all-the-cities": "^3.1.0",
-    "countries-list": "^3.4.1",
-    "vite": "5.4.11"
+    "countries-list": "^3.4.1"
   }
 }

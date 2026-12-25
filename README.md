@@ -77,11 +77,14 @@ Saving `config.toml` on GitHub updates the site within a few minutes.
 
 ## The website code
 
-The site is a small React app in `app/` (built with Vite). Each part of the page is its own
+The site is a Next.js app in `app/` (React, App Router). `app/app/layout.jsx` holds the page
+title and fonts, and `app/app/page.jsx` lists the sections in order. Each part of the page is its own
 folder in `app/src/sections/` with its own `App.jsx` and `style.css`; every stylesheet is
 wrapped in `@scope (.<folder>-root)` so the sections can't affect each other. The layout is
 based on the sanalabs.com sections from 21st.dev, restyled with Radar's own name and content.
 GitHub Actions builds it on every run and publishes it together with `jobs.json`.
+It is exported as a static site (`app/out/`), so GitHub Pages can host it for free; moving to a
+host with a server later (for accounts and payments) needs no rewrite.
 
 ## Run it on your laptop (optional)
 
@@ -91,6 +94,7 @@ Needs Python 3.11+. No packages to install.
 python radar.py --check                                  # can every board be reached?
 python radar.py --search "robotics" --type internship --where boston
 python radar.py --export app/public/jobs.json   # then: cd app && npm install && npm run dev
+                                                # and open http://localhost:3000
 python -m unittest discover tests
 ```
 
