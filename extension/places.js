@@ -1,5 +1,5 @@
 // Location matching shared by the Radar website and Radar Helper.
-// "New York, NY, Boston, MA, Remote" -> New York (NY) · Boston (MA) · Remote
+// "New York, NY, London, United Kingdom, Remote" -> New York (NY) · London (UK) · Remote
 (function () {
   const STATES = {
     AL: "alabama", AK: "alaska", AZ: "arizona", AR: "arkansas", CA: "california", CO: "colorado",
@@ -13,6 +13,70 @@
     VA: "virginia", WA: "washington", WV: "west virginia", WI: "wisconsin", WY: "wyoming",
   };
   const BY_NAME = Object.fromEntries(Object.entries(STATES).map(([k, v]) => [v, k]));
+  // Canadian provinces (none of these clash with US state codes).
+  const PROVINCES = { AB: "alberta", BC: "british columbia", MB: "manitoba", NB: "new brunswick",
+    NL: "newfoundland and labrador", NS: "nova scotia", ON: "ontario", PE: "prince edward island",
+    QC: "quebec", SK: "saskatchewan", NT: "northwest territories", NU: "nunavut", YT: "yukon" };
+  const PROV_BY_NAME = Object.fromEntries(Object.entries(PROVINCES).map(([k, v]) => [v, k]));
+  // Countries: proper name -> other ways job boards write it. Two-letter codes that clash
+  // with US states (CA, DE, IN, ...) are left out on purpose.
+  const COUNTRY_LIST = {
+    "United States": ["united states", "united states of america", "usa", "us", "u.s.", "u.s.a."],
+    "United Kingdom": ["united kingdom", "uk", "u.k.", "gb", "great britain", "england", "scotland", "wales", "northern ireland"],
+    "Canada": ["canada"], "Mexico": ["mexico"], "Brazil": ["brazil", "brasil"], "Argentina": ["argentina"],
+    "Chile": ["chile"], "Colombia": ["colombia"], "Peru": ["peru"], "Costa Rica": ["costa rica"],
+    "Ireland": ["ireland"], "France": ["france"], "Germany": ["germany", "deutschland"], "Spain": ["spain", "españa"],
+    "Portugal": ["portugal"], "Italy": ["italy", "italia"], "Netherlands": ["netherlands", "the netherlands", "holland"],
+    "Belgium": ["belgium"], "Luxembourg": ["luxembourg"], "Switzerland": ["switzerland"], "Austria": ["austria"],
+    "Sweden": ["sweden"], "Norway": ["norway"], "Denmark": ["denmark"], "Finland": ["finland"], "Iceland": ["iceland"],
+    "Poland": ["poland"], "Czechia": ["czechia", "czech republic"], "Hungary": ["hungary"], "Romania": ["romania"],
+    "Bulgaria": ["bulgaria"], "Greece": ["greece"], "Croatia": ["croatia"], "Serbia": ["serbia"], "Ukraine": ["ukraine"],
+    "Lithuania": ["lithuania"], "Latvia": ["latvia"], "Estonia": ["estonia"], "Slovakia": ["slovakia"], "Slovenia": ["slovenia"],
+    "Turkey": ["turkey", "türkiye", "turkiye"], "Israel": ["israel"], "United Arab Emirates": ["united arab emirates", "uae"],
+    "Saudi Arabia": ["saudi arabia"], "Qatar": ["qatar"], "Egypt": ["egypt"], "Morocco": ["morocco"],
+    "Nigeria": ["nigeria"], "Kenya": ["kenya"], "South Africa": ["south africa"], "Ghana": ["ghana"],
+    "India": ["india"], "Pakistan": ["pakistan"], "Bangladesh": ["bangladesh"], "Sri Lanka": ["sri lanka"],
+    "China": ["china"], "Hong Kong": ["hong kong", "hong kong sar"], "Taiwan": ["taiwan"], "Japan": ["japan"],
+    "South Korea": ["south korea", "korea", "republic of korea"], "Singapore": ["singapore"], "Malaysia": ["malaysia"],
+    "Thailand": ["thailand"], "Vietnam": ["vietnam", "viet nam"], "Philippines": ["philippines"], "Indonesia": ["indonesia"],
+    "Australia": ["australia"], "New Zealand": ["new zealand"],
+  };
+  // Big job cities outside the US, so a listing that only says "Tokyo" still counts as Japan.
+  const CITY_COUNTRY = {
+    "United Kingdom": ["london", "manchester", "birmingham", "edinburgh", "glasgow", "bristol", "cambridge", "oxford", "leeds", "belfast", "reading", "cardiff", "liverpool", "newcastle", "sheffield", "nottingham"],
+    "Canada": ["toronto", "vancouver", "montreal", "montréal", "ottawa", "calgary", "waterloo", "edmonton", "mississauga", "markham", "kitchener", "winnipeg", "halifax", "victoria", "québec city", "quebec city"],
+    "Japan": ["tokyo", "osaka", "kyoto", "yokohama", "fukuoka", "nagoya"],
+    "India": ["bangalore", "bengaluru", "hyderabad", "mumbai", "pune", "chennai", "gurgaon", "gurugram", "noida", "new delhi", "delhi", "kolkata", "ahmedabad"],
+    "Germany": ["berlin", "munich", "münchen", "hamburg", "frankfurt", "cologne", "köln", "stuttgart", "düsseldorf", "dusseldorf"],
+    "France": ["paris", "lyon", "toulouse", "marseille", "nice", "grenoble"],
+    "Ireland": ["dublin", "cork", "galway", "limerick"], "Netherlands": ["amsterdam", "rotterdam", "eindhoven", "the hague", "utrecht", "delft"],
+    "Spain": ["madrid", "barcelona", "valencia", "seville", "malaga"], "Portugal": ["lisbon", "porto"],
+    "Italy": ["milan", "rome", "turin", "bologna"], "Switzerland": ["zurich", "zürich", "geneva", "basel", "lausanne"],
+    "Sweden": ["stockholm", "gothenburg", "malmö", "malmo"], "Denmark": ["copenhagen", "aarhus"], "Norway": ["oslo"], "Finland": ["helsinki"],
+    "Poland": ["warsaw", "krakow", "kraków", "wroclaw", "wrocław", "gdansk"], "Czechia": ["prague", "brno"], "Austria": ["vienna"],
+    "Belgium": ["brussels", "antwerp", "ghent"], "Israel": ["tel aviv", "jerusalem", "haifa", "herzliya"],
+    "United Arab Emirates": ["dubai", "abu dhabi"], "China": ["beijing", "shanghai", "shenzhen", "guangzhou", "hangzhou"],
+    "South Korea": ["seoul", "busan"], "Taiwan": ["taipei", "hsinchu"], "Australia": ["sydney", "melbourne", "brisbane", "perth", "adelaide", "canberra"],
+    "New Zealand": ["auckland", "wellington"], "Brazil": ["são paulo", "sao paulo", "rio de janeiro"], "Mexico": ["mexico city", "guadalajara", "monterrey"],
+    "Argentina": ["buenos aires"], "Colombia": ["bogotá", "bogota", "medellín", "medellin"], "Philippines": ["manila"], "Indonesia": ["jakarta"],
+    "Vietnam": ["ho chi minh city", "hanoi"], "Thailand": ["bangkok"], "Malaysia": ["kuala lumpur"], "Nigeria": ["lagos"], "Kenya": ["nairobi"],
+    "South Africa": ["cape town", "johannesburg"], "Egypt": ["cairo"], "Turkey": ["istanbul", "ankara"], "Greece": ["athens"], "Romania": ["bucharest"],
+  };
+  const COUNTRY = {};
+  for (const [name, alts] of Object.entries(COUNTRY_LIST)) for (const a of alts) COUNTRY[a] = name;
+  // City-states: the city and the country have the same name.
+  const CITY_STATES = new Set(["Singapore", "Hong Kong", "Luxembourg"]);
+  const countryOf = (t) => COUNTRY[t.toLowerCase().replace(/\s+/g, " ")] || "";
+  // Which country a single comma-separated piece of a job location points to ("NY" -> United States).
+  function pieceCountry(piece) {
+    const t = piece.trim();
+    if (/^[A-Z]{2}$/.test(t) && STATES[t]) return "United States";
+    if (/^[A-Z]{2}$/.test(t) && PROVINCES[t]) return "Canada";
+    const l = t.toLowerCase();
+    if (BY_NAME[l] && l !== "georgia") return "United States";
+    if (PROV_BY_NAME[l]) return "Canada";
+    return countryOf(t);
+  }
   // Nicknames job boards use for big cities.
   const ALIASES = {
     "new york": ["nyc", "new york city", "manhattan", "brooklyn"],
@@ -30,40 +94,94 @@
     : loc.toLowerCase().includes(term);
   const hasCode = (loc, code) => new RegExp("(^|[^A-Za-z])" + code + "([^A-Za-z]|$)").test(loc); // case-sensitive "NY"
 
-  // Text -> [{label, city, state}]
+  // Text -> [{label, city, state, country}]
+  // "London, United Kingdom, Tokyo, Japan, New York, NY" -> three places.
   function parse(text) {
     const out = [];
-    for (const raw of String(text || "").split(/[,;\n]/)) {
-      const t = raw.trim();
-      if (!t) continue;
+    const parts = String(text || "").split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
+    for (let i = 0; i < parts.length; i++) {
+      const t = parts[i];
+      const lower = t.toLowerCase();
       const code = t.toUpperCase();
       const prev = out[out.length - 1];
+      const open = prev && prev.city && !prev.done;        // a city still waiting for its state/country
+      const country = countryOf(t);
+      if (country && !(country === "United States" && t.length === 2 && STATES[code] && t !== "US")) {
+        if (open && (!prev.country || prev.country === country)) {
+          if (!prev.country) { prev.country = country; if (country !== "United States" || !prev.state) prev.label = prev.cityLabel + (prev.state && country === "United States" ? ", " + prev.state : ", " + country); }
+          prev.done = true;
+        } else if (prev && prev.city && prev.country === country) {
+          // "London, England, United Kingdom": the country written twice
+        } else if (CITY_STATES.has(country)) {
+          out.push({ label: country, city: country.toLowerCase(), cityLabel: country, state: "", country, done: true });
+        } else {
+          out.push({ label: country, city: "", state: "", country, done: true });
+        }
+        continue;
+      }
       if (t.length === 2 && STATES[code]) {
-        if (prev && prev.city && !prev.state) { prev.state = code; prev.label += ", " + code; }
-        else out.push({ label: code, city: "", state: code });
+        if (open && !prev.state && (!prev.country || prev.country === "United States")) { prev.state = code; prev.country = "United States"; prev.label = prev.cityLabel + ", " + code; }
+        else out.push({ label: code, city: "", state: code, country: "United States", done: true });
         continue;
       }
-      if (BY_NAME[t.toLowerCase()] && !ALIASES[t.toLowerCase()]) {
-        out.push({ label: t, city: "", state: BY_NAME[t.toLowerCase()] });
+      if (t.length === 2 && PROVINCES[code] && open && !prev.country) { prev.region = code; prev.country = "Canada"; prev.label = prev.cityLabel + ", Canada"; continue; }
+      if (BY_NAME[lower] && !ALIASES[lower]) {
+        if (open && !prev.state && !prev.country) { prev.state = BY_NAME[lower]; prev.country = "United States"; prev.label = prev.cityLabel + ", " + prev.state; }
+        else out.push({ label: t, city: "", state: BY_NAME[lower], country: "United States", done: true });
         continue;
       }
-      out.push({ label: t, city: t.toLowerCase(), state: "" });
+      if (PROV_BY_NAME[lower] && open && !prev.country) { prev.region = PROV_BY_NAME[lower]; prev.country = "Canada"; prev.label = prev.cityLabel + ", Canada"; continue; }
+      // "Bengaluru, Karnataka, India": an unknown piece between a city and a country is a region.
+      if (open && !prev.state && !prev.country && !prev.region && i + 1 < parts.length && countryOf(parts[i + 1]) && !countryOf(prev.cityLabel)) {
+        prev.region = t; continue;
+      }
+      out.push({ label: t, city: lower, cityLabel: t, state: "", country: "" });
     }
-    return out;
+    return out.map(({ done, ...p }) => p);
+  }
+
+  // Does a job location mention this country anywhere?
+  function inCountry(loc, country) {
+    if (country === "United States") {
+      if (/(^|[^A-Za-z])(USA|US|U\.S\.A?\.?)([^A-Za-z]|$)/.test(loc) || /united states/i.test(loc)) return true;
+      return loc.split(/[,;|/]| - /).some((piece) => pieceCountry(piece) === "United States");
+    }
+    const lower = loc.toLowerCase();
+    for (const a of COUNTRY_LIST[country] || []) {
+      if (a.length <= 3 ? new RegExp("(^|[^a-z])" + esc(a) + "([^a-z]|$)", "i").test(loc) : lower.includes(a)) return true;
+    }
+    const pieces = loc.split(/[,;|/]/);
+    if (country === "Canada" && pieces.some((piece) => pieceCountry(piece) === "Canada")) return true;
+    // A known city with no other country written right after it ("Tokyo" -> Japan).
+    for (const city of CITY_COUNTRY[country] || []) {
+      const m = new RegExp("(^|[^a-z])" + esc(city) + "(?=[^a-z]|$)", "i").exec(loc);
+      if (!m) continue;
+      const said = loc.slice(m.index + m[0].length).split(/[,;|]/).slice(1, 3).map(pieceCountry).find(Boolean);
+      if (!said || said === country) return true;
+    }
+    return false;
   }
 
   function matchOne(location, p) {
     const loc = location || "";
     const lower = loc.toLowerCase();
-    if (!p.city) return hasCode(loc, p.state) || lower.includes(STATES[p.state]);
+    if (!p.city && p.state) return hasCode(loc, p.state) || lower.includes(STATES[p.state]);
+    if (!p.city) return inCountry(loc, p.country);
     const terms = [p.city, ...(ALIASES[p.city] || [])];
     for (const t of terms) {
       const re = new RegExp("(^|[^a-z])(" + esc(t) + ")(?=[^a-z]|$)", "gi");
       let m;
       while ((m = re.exec(loc))) {
-        if (!p.state) return true;
-        // Look only at what's written right after this city: "Portland, ME" vs "Portland, OR".
         const after = loc.slice(m.index + m[0].length);
+        if (!p.state) {
+          if (!p.country) return true;
+          // Check the next pieces written after the city: "London, ON, Canada" is not the UK.
+          const pieces = after.split(/[,;|]/).slice(1, 3);
+          const said = pieces.map(pieceCountry).find(Boolean);
+          if (!said || said === p.country) return true;
+          continue;
+        }
+        // Look only at what's written right after this city: "Portland, ME" vs "Portland, OR".
         const code = after.match(/^\s*,\s*([A-Z]{2})(?![A-Za-z])/);
         const name = after.match(/^\s*,\s*([A-Za-z]+(?: [A-Za-z]+)?)/);
         const nameCode = name && (BY_NAME[name[1].toLowerCase()] || BY_NAME[name[1].toLowerCase().split(" ")[0]]);
@@ -80,5 +198,5 @@
     return !places.length || places.some((p) => matchOne(location, p));
   }
 
-  globalThis.RadarPlaces = { parse, matches };
+  globalThis.RadarPlaces = { parse, matches, countryOf };
 })();

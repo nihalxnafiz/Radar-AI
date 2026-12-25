@@ -135,11 +135,11 @@ export default function App() {
           </div>
           <div className="search">
             <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool}
-              placeholder="Role or company, e.g. software, data, Google"
+              placeholder="Job title or keyword, e.g. software engineer, data"
               onChange={(q) => update({ q: q.trim() })} />
             <SuggestInput kind="place" value={s.where} pool={placePool}
-              placeholder="Locations, e.g. New York, NY, Remote"
-              onChange={(w) => update({ where: w.trim().replace(/,$/, '') })} />
+              placeholder="Location, e.g. London, United Kingdom or New York, NY"
+              onChange={(w) => update({ where: w.trim().replace(/,$/, '').trim() })} />
           </div>
           <div className="when">
             {AGES.map(([a, label]) => <button key={a} aria-pressed={s.age === a} onClick={() => update({ age: a })}>{label}</button>)}

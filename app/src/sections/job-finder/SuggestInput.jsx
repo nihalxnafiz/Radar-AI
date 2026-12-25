@@ -4,7 +4,7 @@ import { Places } from '../../data.js';
 // Type-ahead search box. Suggestions come from the jobs in the current tab and
 // time range, so each count is exactly what you'll see after picking it.
 const STOP = /\b(intern(ship)?s?|co-?op|summer|fall|autumn|winter|spring|new grad(uate)?|20\d\d|part[- ]time|full[- ]time|contract|temporary|i{1,3}|iv|level \d|entry[- ]level|early career|university grad(uate)?|student)\b/gi;
-const CANON = { 'nyc': 'New York, NY', 'new york': 'New York, NY', 'new york city': 'New York, NY',
+const CANON = { 'new york city, ny': 'New York, NY', 'nyc': 'New York, NY', 'new york': 'New York, NY', 'new york city': 'New York, NY',
   'sf': 'San Francisco, CA', 'san francisco': 'San Francisco, CA', 'la': 'Los Angeles, CA',
   'los angeles': 'Los Angeles, CA', 'dc': 'Washington, DC', 'washington dc': 'Washington, DC' };
 
@@ -28,14 +28,17 @@ function buildItems(pool, kind) {
       continue;
     }
     const seen = new Set();
-    for (const part of String(j.location || '').split(/;|\||\s\/\s|\n/)) {
+    for (const part of String(j.location || '').split(/;|\||\/|\n|\s+or\s+|\s+and\s+/i)) {
       if (/remote/i.test(part)) { if (!seen.has('remote')) { seen.add('remote'); tally(out, 'Remote'); } continue; }
       for (const p of Places.parse(part)) {
         const raw = p.label.trim();
         const label = CANON[raw.toLowerCase()] || raw;
         if (label.length < 3 && !p.state) continue;
-        if (seen.has(label.toLowerCase())) continue;
-        seen.add(label.toLowerCase()); tally(out, label, label === raw ? '' : raw);
+        if (/^(us|usa|ca|uk|canada|united states)-/i.test(label) || label.length > 40) continue;   // "CA-Toronto"-style codes
+        if (!seen.has(label.toLowerCase())) { seen.add(label.toLowerCase()); tally(out, label, label === raw ? '' : raw); }
+        // Also offer the whole country ("Japan", "United Kingdom").
+        const c = p.country || (p.state ? 'United States' : '');
+        if (c && p.city && !seen.has(c.toLowerCase())) { seen.add(c.toLowerCase()); tally(out, c); }
       }
     }
   }
@@ -43,16 +46,20 @@ function buildItems(pool, kind) {
     return [...[...out.values()].filter((x) => x.n >= 2).map((x) => ({ ...x, kind: 'Role' })),
             ...[...companies.values()].map((x) => ({ ...x, kind: 'Company' }))];
   }
-  // "New York" + "New York, NY" -> one entry when there's only one state for it.
+  // "New York" + "New York, NY" (or "London" + "London, United Kingdom") -> one entry
+  // when that city name only appears with one state or country.
   const withState = new Map();
   for (const x of out.values()) {
-    const m = x.label.match(/^(.+), ([A-Z]{2})$/);
+    const m = x.label.match(/^(.+?), (.+)$/);
     if (m) { const c = m[1].toLowerCase(); withState.set(c, withState.has(c) ? null : x); }
   }
+  const qualified = new Set([...out.values()].map((x) => (x.label.match(/^(.+?), /) || [])[1]?.toLowerCase()).filter(Boolean));
   for (const [city, x] of withState) {
     const plain = out.get(city);
     if (x && plain) { x.n += plain.n; x.alt = (x.alt + ' ' + plain.alt).trim(); out.delete(city); }
   }
+  // "London" alone when there are "London, United Kingdom" and "London, Canada": keep only those.
+  for (const key of [...out.keys()]) if (qualified.has(key)) out.delete(key);
   return [...out.values()].map((x) => ({ ...x, kind: '' }));
 }
 function exactCount(it, pool, kind) {
@@ -78,7 +85,13 @@ function score(label, alt, t, tw) {
 }
 function rank(items, typed, pool, kind, limit = 8) {
   const t = typed.toLowerCase().trim().replace(/\s+/g, ' ');
-  if (!t) return [];
+  if (!t) {
+    // Nothing typed yet: show the most common choices so the list opens right away.
+    return items.filter((it) => kind === 'place' || it.kind === 'Role')
+      .sort((a, b) => b.n - a.n).slice(0, 6)
+      .map((it) => ({ ...it, score: 1, n: exactCount(it, pool, kind) }))
+      .filter((it) => it.n > 0).sort((a, b) => b.n - a.n);
+  }
   const tw = words(t);
   const out = [];
   for (const it of items) {
@@ -102,14 +115,23 @@ function rank(items, typed, pool, kind, limit = 8) {
   }
   return list.slice(0, limit);
 }
-// The place being typed now (after the last comma). "New York, N" is still typing a state.
-function placeFragment(v) {
-  const parts = v.split(',');
-  const last = parts[parts.length - 1].trim();
-  const prev = Places.parse(parts.slice(0, -1).join(',')).pop();
-  if (last.length <= 2 && prev && prev.city && !prev.state && /^[a-z]{1,2}$/i.test(last)) return '';
-  return last;
+// What's being typed in the location box, as [{q, start}] to try in order. If the piece
+// before the last comma is a city with no state/country yet, "London, Uni" is one place.
+function placeFragments(v) {
+  const cut = v.lastIndexOf(',');
+  const lastStart = cut < 0 ? 0 : cut + 1 + (v.slice(cut + 1).length - v.slice(cut + 1).trimStart().length);
+  const last = { q: v.slice(lastStart), start: lastStart };
+  if (cut < 0) return [last];
+  const before = v.slice(0, cut);
+  const prev = Places.parse(before).pop();
+  if (prev && prev.city && !prev.state && !prev.country) {
+    const c2 = before.lastIndexOf(',');
+    const s2 = c2 < 0 ? 0 : c2 + 1 + (before.slice(c2 + 1).length - before.slice(c2 + 1).trimStart().length);
+    return [{ q: v.slice(s2), start: s2 }, last];
+  }
+  return [last];
 }
+const real = (list) => list.some((it) => !it.free && !it.empty);
 function Highlight({ label, typed }) {
   const t = typed.trim();
   const i = t ? label.toLowerCase().indexOf(t.toLowerCase()) : -1;
@@ -128,19 +150,28 @@ export default function SuggestInput({ kind, value, pool, placeholder, onChange,
   const listRef = useRef(null);
 
   useEffect(() => { if (document.activeElement !== ref.current) setText(value); }, [value]);
-  const items = useMemo(() => buildItems(pool, kind), [pool, kind]);
-  const typed = kind === 'place' ? placeFragment(text) : text;
-  const shown = useMemo(() => (open ? rank(items, typed, pool, kind) : []), [open, items, typed, pool, kind]);
+  // Only build the list while the box is open (keeps typing in the other box fast).
+  const items = useMemo(() => (open ? buildItems(pool, kind) : []), [open, pool, kind]);
+  const { shown, typed, start } = useMemo(() => {
+    if (!open) return { shown: [], typed: '', start: 0 };
+    const frags = kind === 'place' ? placeFragments(text) : [{ q: text, start: 0 }];
+    let best = null;
+    for (const f of frags) {
+      const list = rank(items, f.q, pool, kind);
+      if (real(list)) return { shown: list, typed: f.q, start: f.start };
+      if (!best) best = { shown: list, typed: f.q, start: f.start };
+    }
+    // Nothing real matched: fall back to the last piece alone (its "Search"/hint row).
+    const f = frags[frags.length - 1];
+    return frags.length > 1 ? { shown: rank(items, f.q, pool, kind), typed: f.q, start: f.start } : best;
+  }, [open, items, text, pool, kind]);
   const visible = open && shown.length > 0;
 
   useEffect(() => { listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active]);
   const change = (v) => { setText(v); onChange(v); setOpen(true); setActive(-1); };
   const choose = (it) => {
-    let v = it.label;
-    if (kind === 'place') {
-      const cut = text.lastIndexOf(',');
-      v = ((cut >= 0 ? text.slice(0, cut + 1) + ' ' : '') + it.label + ', ').replace(/^\s+/, '');
-    }
+    // No comma is added after a place: type one yourself to add another.
+    const v = kind === 'place' ? text.slice(0, start) + it.label : it.label;
     setText(v); onChange(v); setOpen(false); setActive(-1); ref.current?.focus();
   };
   const onKey = (e) => {
