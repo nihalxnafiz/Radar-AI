@@ -269,7 +269,29 @@ def parse_workday(data: dict, company: str, base: str, now: float | None = None)
     return out
 
 
-def parse_adzuna(data: dict, search_name: str) -> list[Job]:
+ADZUNA_COUNTRIES = {"gb": "United Kingdom", "us": "United States", "at": "Austria", "au": "Australia",
+                    "be": "Belgium", "br": "Brazil", "ca": "Canada", "ch": "Switzerland", "de": "Germany",
+                    "es": "Spain", "fr": "France", "in": "India", "it": "Italy", "mx": "Mexico",
+                    "nl": "Netherlands", "nz": "New Zealand", "pl": "Poland", "sg": "Singapore",
+                    "za": "South Africa"}
+def _adzuna_location(loc: dict, country: str) -> str:
+    """Adzuna gives area = [country, region, ..., town]. Make 'Austin, TX' or 'Leeds, United Kingdom'."""
+    area = [a for a in (loc.get("area") or []) if a]
+    name = loc.get("display_name", "")
+    if len(area) < 2:
+        return name or ADZUNA_COUNTRIES.get(country, "")
+    town = area[-1]
+    if country == "us":
+        code = _US_STATES.get(area[1].lower())
+        if not code:
+            return name
+        return f"{town}, {code}" if len(area) > 2 else area[1]          # just a state: "Texas"
+    if country == "ca" and len(area) > 2:
+        return f"{town}, {area[1]}, Canada"
+    return f"{town}, {ADZUNA_COUNTRIES.get(country, area[0])}"
+
+
+def parse_adzuna(data: dict, search_name: str, country: str = "us") -> list[Job]:
     """Adzuna search results (an aggregator of many job sites)."""
     jobs = []
     emp_words = {"full_time": "Full-time", "part_time": "Part-time",
@@ -281,7 +303,7 @@ def parse_adzuna(data: dict, search_name: str) -> list[Job]:
             company=(j.get("company") or {}).get("display_name", ""),
             title=j.get("title", ""),
             url=j.get("redirect_url", ""),
-            location=(j.get("location") or {}).get("display_name", ""),
+            location=_adzuna_location(j.get("location") or {}, country),
             employment=" ".join(dict.fromkeys(e for e in emp if e)),
             posted=_iso_to_unix(j.get("created")),
             source=f"Adzuna: {search_name}",
@@ -429,7 +451,7 @@ def fetch_search(src: dict) -> list[Job]:
             q[src["type"]] = 1
         url = ADZUNA_URL.format(country=src.get("country", "us"), page=page)
         page_jobs = parse_adzuna(get_json(url + "?" + urllib.parse.urlencode({k: v for k, v in q.items() if v != ""})),
-                                 src.get("name", src.get("what", "search")))
+                                 src.get("name", src.get("what", "search")), src.get("country", "us"))
         jobs += page_jobs
         if len(page_jobs) < 50:
             break
@@ -574,8 +596,37 @@ def company_key(c: dict) -> str:
 
 
 def refresh_minutes(c: dict) -> int:
-    """How often a board is re-read. Workday sites are rate-limited, so hourly by default."""
+    """How often a source is re-read. Workday sites are rate-limited, so hourly by default;
+    Adzuna searches every 6 hours (the free plan allows about 2,500 requests a month)."""
+    if "ats" not in c:
+        return int(c.get("every_minutes", 360))
     return int(c.get("every_minutes", 60 if c["ats"].lower() == "workday" else 0))
+
+
+def _pick_due(items: list[dict], cache: dict, now: float, key, limit: int) -> set[str]:
+    """Keys of the slow sources to refresh this run: the ones that have waited longest."""
+    due = [c for c in items if refresh_minutes(c)
+           and now - (cache.get(key(c)) or {}).get("fetched", 0) >= refresh_minutes(c) * 60]
+    due.sort(key=lambda c: (cache.get(key(c)) or {}).get("fetched", 0))
+    return {key(c) for c in due[:limit]}
+
+
+def _cached_fetch(c: dict, key: str, fetch, cache: dict | None, allowed: set | None, now: float, label: str):
+    """Fetch one source, or reuse its cached results. Returns (jobs, error or None)."""
+    hit = (cache or {}).get(key)
+    slow = refresh_minutes(c)
+    fresh = hit and now - hit["fetched"] < slow * 60
+    if fresh or (allowed is not None and slow and key not in allowed):
+        return ([Job(**d) for d in hit["jobs"]] if hit else []), None
+    try:
+        found = fetch(c)
+        if cache is not None and slow:
+            cache[key] = {"fetched": now, "jobs": [asdict(j) for j in found]}
+        return found, None
+    except NET_ERRORS as e:
+        if hit:
+            return [Job(**d) for d in hit["jobs"]], f"{label}: {e} (showing last good results)"
+        return [], f"{label}: {e}"
 
 
 def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]:
@@ -586,32 +637,19 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
     now = time.time()
     companies = cfg.get("companies", [])
 
-    # Slow boards (Workday) are spread out: each run refreshes only the few that have
-    # waited longest; the rest show their last results.
+    # Slow sources (Workday, Adzuna) are spread out: each run refreshes only the few that
+    # have waited longest; the rest show their last results.
+    searches = cfg.get("searches", []) if adzuna_keys() else []
+    search_key = lambda s: f"search:{s.get('country', 'us')}:{s.get('name')}"
     allowed = None
     if cache is not None:
-        due = [c for c in companies if refresh_minutes(c)
-               and now - (cache.get(company_key(c)) or {}).get("fetched", 0) >= refresh_minutes(c) * 60]
-        due.sort(key=lambda c: (cache.get(company_key(c)) or {}).get("fetched", 0))
-        allowed = {company_key(c) for c in due[:int(cfg.get("slow_boards_per_run", 3))]}
+        allowed = _pick_due(companies, cache, now, company_key, int(cfg.get("slow_boards_per_run", 3)))
+        allowed |= _pick_due(searches, cache, now, search_key, int(cfg.get("searches_per_run", 2)))
 
     # Company boards are fetched 8 at a time (there are dozens); results keep config order.
     def one(c):
-        key = company_key(c)
-        hit = (cache or {}).get(key)
-        fresh = hit and now - hit["fetched"] < refresh_minutes(c) * 60
-        if fresh or (allowed is not None and refresh_minutes(c) and key not in allowed):
-            return ([Job(**d) for d in hit["jobs"]] if hit else []), None
-        try:
-            found = fetch_company(c)
-            if cache is not None and refresh_minutes(c):
-                cache[key] = {"fetched": now, "jobs": [asdict(j) for j in found]}
-            return found, None
-        except NET_ERRORS as e:
-            err = f"{c.get('name', c.get('board'))} ({c.get('ats')}): {e}"
-            if hit:
-                return [Job(**d) for d in hit["jobs"]], err + " (showing last good results)"
-            return [], err
+        return _cached_fetch(c, company_key(c), fetch_company, cache, allowed, now,
+                             f"{c.get('name', c.get('board'))} ({c.get('ats')})")
     with ThreadPoolExecutor(max_workers=8) as pool:
         for found, err in pool.map(one, companies):
             jobs += found
@@ -622,11 +660,11 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
             jobs += fetch_list(s)
         except NET_ERRORS as e:
             errors.append(f"list {s.get('name')}: {e}")
-    for s in cfg.get("searches", []):
-        try:
-            jobs += fetch_search(s)
-        except NET_ERRORS as e:
-            errors.append(f"search {s.get('name')}: {e}")
+    for s in searches:
+        found, err = _cached_fetch(s, search_key(s), fetch_search, cache, allowed, now, f"search {s.get('name')}")
+        jobs += found
+        if err:
+            errors.append(err)
     # The same job can appear twice (e.g. two overlapping searches).
     unique = {}
     for j in jobs:

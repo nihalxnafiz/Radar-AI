@@ -287,6 +287,28 @@ class TestWorkday(unittest.TestCase):
         self.assertEqual(calls, ["W0", "W1", "W2", "W3", "W4"])   # 3, then 2, then none (all fresh)
         self.assertEqual((len(first), len(second)), (3, 5))
 
+    def test_adzuna_locations(self):
+        loc = lambda *area: {"area": list(area), "display_name": area[-1]}
+        self.assertEqual(radar._adzuna_location(loc("US", "Texas", "Travis County", "Austin"), "us"), "Austin, TX")
+        self.assertEqual(radar._adzuna_location(loc("UK", "London", "Hackney"), "gb"), "Hackney, United Kingdom")
+        self.assertEqual(radar._adzuna_location(loc("Canada", "Ontario", "Toronto"), "ca"), "Toronto, Ontario, Canada")
+        self.assertEqual(radar._adzuna_location(loc("India", "Karnataka", "Bangalore"), "in"), "Bangalore, India")
+
+    def test_adzuna_searches_cached_and_skipped_without_keys(self):
+        cfg = {"searches": [{"name": f"S{i}", "country": "gb"} for i in range(3)]}
+        calls, cache = [], {}
+        def fake(s):
+            calls.append(s["name"])
+            return [radar.Job(uid=s["name"], company="c", title="t", url="u")]
+        with mock.patch.object(radar, "fetch_search", side_effect=fake):
+            with mock.patch.dict("os.environ", {}, clear=True):
+                radar.collect(cfg, cache)                       # no keys: nothing asked, nothing cached
+            with mock.patch.dict("os.environ", {"ADZUNA_APP_ID": "x", "ADZUNA_APP_KEY": "y"}):
+                radar.collect(cfg, cache)
+                radar.collect(cfg, cache)
+                jobs, _ = radar.collect(cfg, cache)
+        self.assertEqual((calls, len(jobs)), (["S0", "S1", "S2"], 3))    # 2 per run, then all fresh
+
 def urllib_error():
     import urllib.error
     return urllib.error.URLError("HTTP 429")

@@ -17,8 +17,9 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 - **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters, Workday) listed in `config.toml`.
   Workday is what most big employers use: NVIDIA, Target, Pfizer, Boeing, hospitals and more.
 - **SimplifyJobs lists:** thousands of Summer 2027 internships and new-grad jobs.
-- **Adzuna (optional):** collects jobs from thousands of job sites. Best for part-time and
-  local jobs. Free key at developer.adzuna.com, then add repository secrets `ADZUNA_APP_ID`
+- **Adzuna:** the newest jobs from thousands of job sites in 13 countries (US, UK, Canada,
+  Australia, India, Germany, France and more), every field. Each search refreshes every 6 hours
+  to stay inside the free plan. Free key at developer.adzuna.com, then add repository secrets `ADZUNA_APP_ID`
   and `ADZUNA_APP_KEY` (Settings → Secrets and variables → Actions).
 
 LinkedIn, Handshake and Indeed don't allow automatic checking, so the website has
