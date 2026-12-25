@@ -17,10 +17,6 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 - **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters) listed in `config.toml`, read through
   each system's official public job-board API. Radar uses no private or unofficial APIs.
 - **SimplifyJobs lists:** thousands of Summer 2027 internships and new-grad jobs.
-- **Adzuna:** the newest jobs from thousands of job sites in 13 countries (US, UK, Canada,
-  Australia, India, Germany, France and more), every field. Each search refreshes every 6 hours
-  to stay inside the free plan. Free key at developer.adzuna.com, then add repository secrets `ADZUNA_APP_ID`
-  and `ADZUNA_APP_KEY` (Settings → Secrets and variables → Actions).
 
 LinkedIn, Handshake, Wellfound and Indeed don't allow automatic checking, so the website has
 one-click links that run your same search on them.
@@ -36,7 +32,7 @@ one-click links that run your same search on them.
 | `app/` | The website (React + Vite). Each page section is its own folder in `app/src/sections/` |
 | `extension/` | Radar Helper, the Chrome extension. `places.js` is shared with the website |
 | `.github/workflows/radar.yml` | The 15-minute job: test, build the site, collect jobs, publish |
-| `radar-state` branch | The radar's memory: `seen.json` (when each job first appeared) and `cache.json` (last results of the Adzuna searches). Kept off `main` on purpose, so `main` only holds real changes |
+| `radar-state` branch | The radar's memory: `seen.json` (when each job first appeared) and `cache.json` (last results of any board set to refresh less often). Kept off `main` on purpose, so `main` only holds real changes |
 
 - **Did a run work?** Open the Actions tab and click a run: the summary lists jobs per source and any board that failed.
 - **Check every board by hand:** `python radar.py --check`.
@@ -98,10 +94,10 @@ python -m unittest discover tests
 ## Security and privacy
 
 - **Official public APIs only.** Jobs come from each job system's documented public job-board API
-  (Greenhouse, Lever, Ashby, SmartRecruiters), Adzuna's official API, and public lists on GitHub.
+  (Greenhouse, Lever, Ashby, SmartRecruiters) and public lists on GitHub.
   Radar never uses private or unofficial APIs, never pretends to be a browser, and never scrapes
   sites that don't allow it (that's why LinkedIn, Handshake, Wellfound and Indeed are links, not sources).
-- **No secrets in the repo, ever.** Keys (Adzuna, alerts) go in Settings → Secrets and variables →
+- **No secrets in the repo, ever.** Keys (for optional alerts) go in Settings → Secrets and variables →
   Actions, where GitHub keeps them encrypted. Your personal info and resume stay in Radar Helper on
   your own computer and are never uploaded anywhere.
 - **The workflow can only do its job.** Nothing gets permissions by default; the collector may only

@@ -188,13 +188,6 @@ SMARTRECRUITERS = {"totalFound": 2, "content": [
     {"id": "2", "name": "Support Rep", "releasedDate": NOW_ISO, "typeOfEmployment": {"label": "Full-time"},
      "location": {"city": "Austin", "country": "us", "remote": True}},
 ]}
-ADZUNA = {"results": [
-    {"id": "77", "title": "Data Intern", "company": {"display_name": "Acme"},
-     "location": {"display_name": "Boston, MA"}, "redirect_url": "https://adz/77",
-     "created": NOW_ISO, "contract_time": "part_time", "contract_type": "contract"},
-]}
-
-
 class TestNewSources(unittest.TestCase):
     def test_smartrecruiters(self):
         a, b = radar.parse_smartrecruiters(SMARTRECRUITERS, "Cafe Co", "CafeCo")
@@ -202,15 +195,6 @@ class TestNewSources(unittest.TestCase):
         self.assertEqual(radar.job_type_of(a), {"part-time"})
         self.assertIn("Remote", b.location)
         self.assertTrue(radar.matches(a, {"job_types": ["part-time"], "locations": ["boston"]})[0])
-
-    def test_adzuna(self):
-        (j,) = radar.parse_adzuna(ADZUNA, "test")
-        self.assertEqual((j.uid, j.company, j.url), ("adzuna:77", "Acme", "https://adz/77"))
-        self.assertEqual(radar.job_type_of(j), {"internship", "part-time", "contract"})
-
-    def test_adzuna_skipped_without_keys(self):
-        with mock.patch.dict(radar.os.environ, {}, clear=True):
-            self.assertEqual(radar.fetch_search({"what": "x"}), [])
 
     def test_underscore_types_and_new_grad_list(self):
         j = radar.Job(uid="u", company="c", title="Engineer", url="", employment="full_time")
@@ -262,28 +246,6 @@ class TestCacheAndLocations(unittest.TestCase):
             radar.collect(cfg, cache)
         self.assertEqual(sorted(calls), ["W0", "W1", "W2", "W3", "W4"])   # 3, then 2, then none (all fresh); read in parallel
         self.assertEqual((len(first), len(second)), (3, 5))
-
-    def test_adzuna_locations(self):
-        loc = lambda *area: {"area": list(area), "display_name": area[-1]}
-        self.assertEqual(radar._adzuna_location(loc("US", "Texas", "Travis County", "Austin"), "us"), "Austin, TX")
-        self.assertEqual(radar._adzuna_location(loc("UK", "London", "Hackney"), "gb"), "Hackney, United Kingdom")
-        self.assertEqual(radar._adzuna_location(loc("Canada", "Ontario", "Toronto"), "ca"), "Toronto, Ontario, Canada")
-        self.assertEqual(radar._adzuna_location(loc("India", "Karnataka", "Bangalore"), "in"), "Bangalore, India")
-
-    def test_adzuna_searches_cached_and_skipped_without_keys(self):
-        cfg = {"searches": [{"name": f"S{i}", "country": "gb"} for i in range(3)]}
-        calls, cache = [], {}
-        def fake(s):
-            calls.append(s["name"])
-            return [radar.Job(uid=s["name"], company="c", title="t", url="https://u")]
-        with mock.patch.object(radar, "fetch_search", side_effect=fake):
-            with mock.patch.dict("os.environ", {}, clear=True):
-                radar.collect(cfg, cache)                       # no keys: nothing asked, nothing cached
-            with mock.patch.dict("os.environ", {"ADZUNA_APP_ID": "x", "ADZUNA_APP_KEY": "y"}):
-                radar.collect(cfg, cache)
-                radar.collect(cfg, cache)
-                jobs, _ = radar.collect(cfg, cache)
-        self.assertEqual((calls, len(jobs)), (["S0", "S1", "S2"], 3))    # 2 per run, then all fresh
 
     def test_us_locations_tidied(self):
         for raw, want in [("New York, New York, United States", "New York, NY"), ("California - San Francisco", "San Francisco, CA"),

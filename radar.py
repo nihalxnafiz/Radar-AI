@@ -6,7 +6,6 @@ Sources it understands (all are free, public job feeds):
   - Ashby            api.ashbyhq.com
   - SmartRecruiters  api.smartrecruiters.com
   - Simplify-style GitHub listings.json (community internship / new-grad lists)
-  - Adzuna search    api.adzuna.com (optional, needs a free API key)
 
 It never submits applications. It finds new posts fast and pings your phone.
 
@@ -192,7 +191,8 @@ _PLACE_ALIASES = {k.lower(): v for k, v in {
 }.items()}
 _COUNTRY_NAMES = {"United Kingdom", "UK", "Canada", "India", "Germany", "France", "Ireland", "Japan", "Australia",
                   "Netherlands", "Spain", "Italy", "Mexico", "Brazil", "Singapore", "Israel", "Switzerland",
-                  "Sweden", "Poland", "China", "South Korea", "Philippines", "United Arab Emirates", "UAE"}
+                  "Sweden", "Poland", "China", "South Korea", "Philippines", "United Arab Emirates", "UAE",
+                  "Austria", "Belgium", "New Zealand", "South Africa", "Portugal", "Denmark", "Norway", "Finland"}
 _SHORTHAND = {"NYC", "SF", "LA", "SEA", "CHI", "DC", "SOUTH SF"}
 _GERMAN_STATES = {"BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"}
 _DE_CITY = {"munchen": "Munich", "münchen": "Munich", "koln": "Cologne", "köln": "Cologne"}
@@ -218,7 +218,7 @@ def clean_location(loc: str) -> str:
     if loc.lower() in _JUNK_PLACES:
         return ""
     m = re.fullmatch(r"([A-Za-z .]+?) - ([^,]+)", loc)                     # "Germany - Berlin"
-    if m and m.group(1).lower() not in _US_STATES and m.group(1) in {*ADZUNA_COUNTRIES.values(), "Japan", "Ireland", "Israel", "Sweden"}:
+    if m and m.group(1).lower() not in _US_STATES and m.group(1) in _COUNTRY_NAMES:
         loc = f"{m.group(2).strip()}, {m.group(1)}"
     m = re.fullmatch(r"([^,]+), ([A-Z]{2})", loc)                          # "Munchen, BY" (German state codes)
     if m and m.group(2) in _GERMAN_STATES and m.group(2).lower() not in {v.lower() for v in _US_STATES.values()}:
@@ -311,48 +311,6 @@ def tidy_location(loc: str) -> str:
     return loc
 
 
-ADZUNA_COUNTRIES = {"gb": "United Kingdom", "us": "United States", "at": "Austria", "au": "Australia",
-                    "be": "Belgium", "br": "Brazil", "ca": "Canada", "ch": "Switzerland", "de": "Germany",
-                    "es": "Spain", "fr": "France", "in": "India", "it": "Italy", "mx": "Mexico",
-                    "nl": "Netherlands", "nz": "New Zealand", "pl": "Poland", "sg": "Singapore",
-                    "za": "South Africa"}
-def _adzuna_location(loc: dict, country: str) -> str:
-    """Adzuna gives area = [country, region, ..., town]. Make 'Austin, TX' or 'Leeds, United Kingdom'."""
-    area = [a for a in (loc.get("area") or []) if a]
-    name = loc.get("display_name", "")
-    if len(area) < 2:
-        return name or ADZUNA_COUNTRIES.get(country, "")
-    town = area[-1]
-    if country == "us":
-        code = _US_STATES.get(area[1].lower())
-        if not code:
-            return name
-        return f"{town}, {code}" if len(area) > 2 else area[1]          # just a state: "Texas"
-    if country == "ca" and len(area) > 2:
-        return f"{town}, {area[1]}, Canada"
-    return f"{town}, {ADZUNA_COUNTRIES.get(country, area[0])}"
-
-
-def parse_adzuna(data: dict, search_name: str, country: str = "us") -> list[Job]:
-    """Adzuna search results (an aggregator of many job sites)."""
-    jobs = []
-    emp_words = {"full_time": "Full-time", "part_time": "Part-time",
-                 "contract": "Contract", "permanent": "Full-time"}
-    for j in data.get("results", []):
-        emp = [emp_words.get(j.get(k) or "", "") for k in ("contract_time", "contract_type")]
-        jobs.append(Job(
-            uid=f"adzuna:{j['id']}",
-            company=(j.get("company") or {}).get("display_name", ""),
-            title=j.get("title", ""),
-            url=j.get("redirect_url", ""),
-            location=_adzuna_location(j.get("location") or {}, country),
-            employment=" ".join(dict.fromkeys(e for e in emp if e)),
-            posted=_iso_to_unix(j.get("created")),
-            source=f"Adzuna: {search_name}",
-        ))
-    return jobs
-
-
 def parse_listings(data: list, source_name: str, employment: str = "Intern") -> list[Job]:
     """Simplify-style listings.json used by community GitHub job lists."""
     jobs = []
@@ -407,36 +365,6 @@ def fetch_company(c: dict) -> list[Job]:
 
 def fetch_list(src: dict) -> list[Job]:
     return parse_listings(get_json(src["url"]), src.get("name", "list"), src.get("employment", "Intern"))
-
-
-ADZUNA_URL = "https://api.adzuna.com/v1/api/jobs/{country}/search/{page}"
-
-
-def adzuna_keys() -> tuple[str, str] | None:
-    app_id, app_key = os.environ.get("ADZUNA_APP_ID"), os.environ.get("ADZUNA_APP_KEY")
-    return (app_id, app_key) if app_id and app_key else None
-
-
-def fetch_search(src: dict) -> list[Job]:
-    """One saved Adzuna search. Skipped (returns []) when no API key is set."""
-    keys = adzuna_keys()
-    if not keys:
-        return []
-    jobs = []
-    for page in range(1, int(src.get("pages", 1)) + 1):
-        q = {"app_id": keys[0], "app_key": keys[1], "results_per_page": 50,
-             "what": src.get("what", ""), "where": src.get("where", ""),
-             "max_days_old": src.get("max_days_old", 7), "sort_by": "date",
-             "content-type": "application/json"}
-        if src.get("type") in ("full_time", "part_time", "contract", "permanent"):
-            q[src["type"]] = 1
-        url = ADZUNA_URL.format(country=src.get("country", "us"), page=page)
-        page_jobs = parse_adzuna(get_json(url + "?" + urllib.parse.urlencode({k: v for k, v in q.items() if v != ""})),
-                                 src.get("name", src.get("what", "search")), src.get("country", "us"))
-        jobs += page_jobs
-        if len(page_jobs) < 50:
-            break
-    return jobs
 
 
 # ---------------------------------------------------------------- filtering
@@ -577,9 +505,8 @@ def company_key(c: dict) -> str:
 
 
 def refresh_minutes(c: dict) -> int:
-    """How often a source is re-read, in minutes (0 = every run). Adzuna searches default to
-    every 6 hours (the free plan allows about 2,500 requests a month)."""
-    return int(c.get("every_minutes", 360 if "ats" not in c else 0))
+    """How often a board is re-read, in minutes (every_minutes in config.toml; 0 = every run)."""
+    return int(c.get("every_minutes", 0))
 
 
 def _pick_due(items: list[dict], cache: dict, now: float, key, limit: int) -> set[str]:
@@ -616,18 +543,15 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
     now = time.time()
     companies = cfg.get("companies", [])
 
-    # Slow sources (Adzuna) are spread out: each run refreshes only the few that
+    # Boards with every_minutes are spread out: each run refreshes only the few that
     # have waited longest; the rest show their last results.
-    searches = cfg.get("searches", []) if adzuna_keys() else []
-    search_key = lambda s: f"search:{s.get('country', 'us')}:{s.get('name')}"
     allowed = None
     if cache is not None:
         # Forget saved results of sources that were removed from config.toml.
-        live = {company_key(c) for c in companies} | {search_key(s) for s in cfg.get("searches", [])}
+        live = {company_key(c) for c in companies}
         for k in [k for k in cache if k not in live]:
             del cache[k]
         allowed = _pick_due(companies, cache, now, company_key, int(cfg.get("slow_boards_per_run", 3)))
-        allowed |= _pick_due(searches, cache, now, search_key, int(cfg.get("searches_per_run", 2)))
 
     # Company boards are fetched 8 at a time (there are dozens); results keep config order.
     def one(c):
@@ -643,12 +567,7 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
             jobs += fetch_list(s)
         except NET_ERRORS as e:
             errors.append(f"list {s.get('name')}: {e}")
-    for s in searches:
-        found, err = _cached_fetch(s, search_key(s), fetch_search, cache, allowed, now, f"search {s.get('name')}")
-        jobs += found
-        if err:
-            errors.append(err)
-    # The same job can appear twice (e.g. two overlapping searches).
+    # The same job can appear twice (e.g. on a company board and on a list).
     unique = {}
     for j in jobs:
         # Only normal web links: a 'javascript:' or 'data:' link from an outside list never reaches the site.
@@ -714,8 +633,8 @@ def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = N
                 continue           # over the cap: leave unseen, alert next run
         seen[job.uid] = now        # mark everything we looked at, match or not
 
-    print(f"Checked {len(jobs)} posts from {len(cfg.get('companies', []))} boards, "
-          f"{len(cfg.get('lists', []))} lists and {len(cfg.get('searches', []))} searches. "
+    print(f"Checked {len(jobs)} posts from {len(cfg.get('companies', []))} boards and "
+          f"{len(cfg.get('lists', []))} lists. "
           f"New matches: {new_hits}.")
     if not dry_run:
         save_seen(seen_path, seen)
@@ -733,8 +652,6 @@ def write_summary(cfg: dict, jobs: list[Job], errors: list[str], first_seen: int
     lines = [f"Jobs: {len(jobs)} ({first_seen} new this run) from {len(by_source)} sources. Failed: {len(errors)}."]
     lines += [f"  {n:6d}  {name}" for name, n in sorted(by_source.items(), key=lambda kv: -kv[1])]
     lines += [f"  FAILED  {e}" for e in errors]
-    if not adzuna_keys() and cfg.get("searches"):
-        lines.append("  (Adzuna searches skipped: ADZUNA_APP_ID / ADZUNA_APP_KEY not set)")
     print("\n".join(lines))
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not path:
@@ -742,8 +659,6 @@ def write_summary(cfg: dict, jobs: list[Job], errors: list[str], first_seen: int
     md = [f"### Radar run: {len(jobs):,} jobs, {first_seen:,} new, {len(errors)} failed", ""]
     if errors:
         md += ["**Failed sources**", ""] + [f"- {e}" for e in errors] + [""]
-    if not adzuna_keys() and cfg.get("searches"):
-        md += ["_Adzuna searches skipped: no API key set._", ""]
     md += ["| Jobs | Source |", "|---:|---|"] + [f"| {n:,} | {name} |" for name, n in sorted(by_source.items(), key=lambda kv: -kv[1])]
     with open(path, "a", encoding="utf-8") as f:
         f.write("\n".join(md) + "\n")
@@ -764,15 +679,6 @@ def check_boards(cfg: dict) -> int:
         except Exception as e:  # noqa: BLE001
             bad += 1
             print(f"  FAIL list {s.get('name')}  {e}")
-    for s in cfg.get("searches", []):
-        if not adzuna_keys():
-            print(f"  SKIP search {s.get('name')}  (set ADZUNA_APP_ID and ADZUNA_APP_KEY to use it)")
-            continue
-        try:
-            print(f"  OK   search {s['name']}  ({len(fetch_search(s))} results)")
-        except Exception as e:  # noqa: BLE001
-            bad += 1
-            print(f"  FAIL search {s.get('name')}  {e}")
     return 1 if bad else 0
 
 

@@ -67,8 +67,6 @@ jobs:
         env:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
-          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
         run: |
           mkdir -p site
           cp -r app/out/. site/
@@ -82,7 +80,7 @@ jobs:
       # GitHub from pausing the 15-minute schedule.
       - name: Save what has been seen
         run: |
-          # seen.json: when each job was first seen. cache.json: last results of slow sources (Adzuna).
+          # seen.json: when each job was first seen. cache.json: last results of boards re-read less often.
           tree=$(for f in seen.json cache.json; do
             [ -f "state/$f" ] && printf '100644 blob %s\t%s\n' "$(git hash-object -w "state/$f")" "$f"
           done | git mktree)
