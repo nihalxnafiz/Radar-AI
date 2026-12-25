@@ -47,13 +47,25 @@ export function updatedText(generated) {
   return mins < 1 ? 'just now' : mins < 60 ? `${mins} min ago` : `${Math.round(mins / 60)} h ago`
 }
 
+// Career stage from the collector: 'internship', 'entry' (new grad / entry level) or ''.
 export function matchesTab(j, tab) {
   const t = j.types || []
-  if (tab === 'internship') return t.includes('internship')
-  if (tab === 'full-time') return (t.includes('full-time') || t.includes('unspecified')) && !t.includes('internship')
+  if (tab === 'internship') return j.stage === 'internship' || t.includes('internship')
+  if (tab === 'new-grad') return j.stage === 'entry'
   if (tab === 'part-time') return t.includes('part-time')
   return true
 }
+
+// Old links used "full-time"; that tab is now "New grad".
+export const tabAlias = (t) => (t === 'full-time' ? 'new-grad' : t)
+
+// Fields of study, in the order shown. Codes match FIELDS in radar.py.
+export const FIELDS = [
+  ['business', 'Business & finance'], ['marketing', 'Marketing & comms'], ['media', 'Media, design & arts'],
+  ['law', 'Law, policy & nonprofit'], ['education', 'Education'], ['health', 'Health & science'],
+  ['people', 'People & HR'], ['hospitality', 'Hospitality & retail'], ['engineering', 'Engineering'],
+  ['tech', 'Tech & data'], ['other', 'Other'],
+]
 
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } },

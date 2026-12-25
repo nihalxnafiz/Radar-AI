@@ -1,16 +1,16 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useJobs, when, ago, matchesTab, updatedText, store, Places } from '../../data.js';
+import { useJobs, when, ago, matchesTab, tabAlias, FIELDS, updatedText, store, Places } from '../../data.js';
 import SuggestInput from './SuggestInput.jsx';
 
 const PAGE = 30;
-const TABS = [['internship', 'Internships'], ['full-time', 'Full-time'], ['part-time', 'Part-time'], ['all', 'All']];
+const TABS = [['internship', 'Internships'], ['new-grad', 'New grad'], ['part-time', 'Part-time'], ['all', 'All jobs']];
 const AGES = [[1, 'Today'], [3, '3 days'], [7, 'This week'], [0, 'Anytime']];
 
 const icon = (d) => <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
 const features = [
   ['Fresh', 'Checked every 15 minutes', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M10 5.5V10l3 2"/></>)],
-  ['Simple', 'Newest first, nothing else', icon(<><path d="M4 6h12M4 10h12M4 14h7"/></>)],
+  ['Every major', 'Business, arts, health, law, tech and more', icon(<><path d="M4 6h12M4 10h12M4 14h7"/></>)],
   ['Everywhere', 'Any city or country, plus LinkedIn and Indeed', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c2 2.2 2.9 4.6 2.9 7.25S12 15.05 10 17.25C8 15.05 7.1 12.65 7.1 10S8 4.95 10 2.75z"/></>)],
   ['Faster', 'Radar Helper fills the basics for you', icon(<><path d="M11 2.75 4.5 11h5l-1 6.25L15.5 9h-5l.5-6.25z"/></>)],
 ];
@@ -26,8 +26,10 @@ function dayGroup(t) {
 
 function readHash(hash = location.hash) {
   const p = new URLSearchParams(hash.slice(1));
+  const tab = tabAlias(p.get('tab'));
   return {
-    tab: TABS.some(([t]) => t === p.get('tab')) ? p.get('tab') : 'internship',
+    tab: TABS.some(([t]) => t === tab) ? tab : 'internship',
+    field: FIELDS.some(([f]) => f === p.get('field')) ? p.get('field') : '',
     q: p.get('q') || '', where: p.get('where') || '',
     age: p.has('age') ? +p.get('age') || 0 : 7,
   };
@@ -36,6 +38,7 @@ function readHash(hash = location.hash) {
 function writeHash(s) {
   const p = new URLSearchParams();
   if (s.tab !== 'internship') p.set('tab', s.tab);
+  if (s.field) p.set('field', s.field);
   if (s.q) p.set('q', s.q);
   if (s.where) p.set('where', s.where);
   if (s.age !== 7) p.set('age', s.age);
@@ -45,15 +48,16 @@ function writeHash(s) {
 
 function Elsewhere({ tab, q, where }) {
   const e = encodeURIComponent;
-  const typeWord = { internship: 'internship', 'part-time': 'part time' }[tab] || '';
+  const typeWord = { internship: 'internship', 'new-grad': 'entry level', 'part-time': 'part time' }[tab] || '';
   const kw = [q, typeWord].filter(Boolean).join(' ');
-  const jt = { internship: 'I', 'full-time': 'F', 'part-time': 'P' }[tab] || '';
+  const jt = { internship: 'I', 'new-grad': 'F', 'part-time': 'P' }[tab] || '';
+  const level = { internship: '&f_E=1', 'new-grad': '&f_E=2' }[tab] || '';
   // Wellfound (startup jobs) uses readable addresses: /role/l/<role>/<city>, /role/<role>, /location/<city>.
   const slug = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   const role = slug(q), city = slug((where || '').split(/[,;]/)[0]);
   const wellfound = 'https://wellfound.com/' + (role && city ? `role/l/${role}/${city}` : role ? `role/${role}` : city ? `location/${city}` : 'jobs');
   const links = [
-    ['LinkedIn', `https://www.linkedin.com/jobs/search/?keywords=${e(q)}${where ? '&location=' + e(where) : ''}${jt ? '&f_JT=' + jt : ''}&f_TPR=r604800&sortBy=DD`],
+    ['LinkedIn', `https://www.linkedin.com/jobs/search/?keywords=${e(q)}${where ? '&location=' + e(where) : ''}${jt ? '&f_JT=' + jt : ''}${level}&f_TPR=r604800&sortBy=DD`],
     ['Handshake', `https://app.joinhandshake.com/job-search?query=${e(kw)}`],
     ['Wellfound', wellfound],
     ['Indeed', `https://www.indeed.com/jobs?q=${e(kw)}&l=${e(where)}&sort=date&fromage=7`],
@@ -92,11 +96,18 @@ export default function App() {
   }, [data]);
 
   const jobs = data ? data.jobs : [];
-  // Jobs in the current tab + time range: the list and the dropdown counts use these.
+  const tabPool = useMemo(() => jobs.filter((j) => matchesTab(j, s.tab)), [jobs, s.tab]);
+  // How many jobs each field has in this tab (time range applied), for the field chips.
+  const fieldCounts = useMemo(() => {
+    const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0, n = {};
+    for (const j of tabPool) if (!min || when(j) >= min) n[j.field || 'other'] = (n[j.field || 'other'] || 0) + 1;
+    return n;
+  }, [tabPool, s.age]);
+  // Jobs in the current tab + field + time range: the list and the dropdown counts use these.
   const pool = useMemo(() => {
     const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0;
-    return jobs.filter((j) => matchesTab(j, s.tab) && (!min || when(j) >= min));
-  }, [jobs, s.tab, s.age]);
+    return tabPool.filter((j) => (!s.field || j.field === s.field) && (!min || when(j) >= min));
+  }, [tabPool, s.field, s.age]);
   // Each dropdown counts jobs with the *other* box's filter applied, so its numbers
   // match what you see after picking.
   const rolePool = useMemo(() => {
@@ -124,8 +135,8 @@ export default function App() {
   return <main>
     <section className="learn-section" id="jobs" ref={sectionRef} aria-labelledby="learn-title">
       <div className="intro">
-        <h1 id="learn-title">Find your next role</h1>
-        <p>The newest full-time, part-time and internship jobs, straight from employers’ own job pages, anywhere in the world.</p>
+        <h1 id="learn-title">Find your first role</h1>
+        <p>The newest internships and new-grad jobs for students in every major, from business and nursing to art, law and engineering, straight from employers’ own job pages.</p>
         <button className="button explore" onClick={() => qRef.current?.focus()}>Search jobs</button>
       </div>
       <div className="features">
@@ -142,9 +153,16 @@ export default function App() {
           <div className="tabs" role="tablist">
             {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
           </div>
+          <div className="fields" role="group" aria-label="Field of study">
+            <button aria-pressed={!s.field} onClick={() => update({ field: '' })}>All fields</button>
+            {FIELDS.filter(([f]) => f === s.field || fieldCounts[f]).map(([f, label]) =>
+              <button key={f} aria-pressed={s.field === f} onClick={() => update({ field: s.field === f ? '' : f })}>
+                {label}<span>{(fieldCounts[f] || 0).toLocaleString()}</span>
+              </button>)}
+          </div>
           <div className="search">
             <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool} vocab={jobs}
-              placeholder="Job title or keyword, e.g. nurse, chef, teacher, engineer"
+              placeholder="Job title or keyword, e.g. marketing, nurse, editor, finance"
               onChange={(q) => update({ q: q.trim() })} />
             <SuggestInput kind="place" value={s.where} pool={placePool} vocab={jobs}
               placeholder="Location, e.g. London, United Kingdom or New York, NY"
@@ -157,7 +175,7 @@ export default function App() {
 
           {error ? <div className="empty">Couldn’t load jobs right now. Refresh in a minute.</div>
             : !data ? <div className="empty">Loading the newest jobs…</div>
-            : !list.length ? <div className="empty">{s.where ? <>No jobs in {s.where} on Radar yet.<br />Try <b>Anytime</b>, another tab, or the same search on LinkedIn or Indeed below.</> : <>Nothing here yet.<br />Try a wider time range, fewer words, or another tab.</>}</div>
+            : !list.length ? <div className="empty">{s.where ? <>No jobs in {s.where} on Radar yet.<br />Try <b>Anytime</b>, another tab, or the same search on LinkedIn or Indeed below.</> : <>Nothing here yet.<br />Try a wider time range, fewer words, another field, or another tab.</>}</div>
             : <div className="results">
               {groups.map(([g, items]) => <section className="group" key={g}>
                 <h2>{g}</h2>

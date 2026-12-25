@@ -43,13 +43,13 @@ export async function fillTab(tabId) {
 }
 
 // ---------- alerts
-export const TYPE_LABEL = { internship: "internships", "full-time": "full-time jobs", "part-time": "part-time jobs", any: "jobs" };
+export const TYPE_LABEL = { internship: "internships", "new-grad": "new-grad jobs", "full-time": "new-grad jobs", "part-time": "part-time jobs", any: "jobs" };
 
 export function matchesPrefs(job, prefs) {
   const types = job.types || [];
   const t = prefs.type || "internship";
-  if (t === "internship" && !types.includes("internship")) return false;
-  if (t === "full-time" && !(types.includes("full-time") || types.includes("unspecified"))) return false;
+  if (t === "internship" && !(job.stage === "internship" || types.includes("internship"))) return false;
+  if ((t === "new-grad" || t === "full-time") && job.stage !== "entry") return false;   // "full-time" = older saved choice
   if (t === "part-time" && !types.includes("part-time")) return false;
   const words = (prefs.keywords || "").toLowerCase().split(",").map((s) => s.trim()).filter(Boolean);
   const title = (job.title + " " + job.company).toLowerCase();
@@ -105,7 +105,7 @@ function notify(fresh, alerts) {
 }
 
 export function radarLink(alerts = {}) {
-  const tab = { internship: "internship", "full-time": "full-time", "part-time": "part-time", any: "all" }[alerts.type || "internship"];
+  const tab = { internship: "internship", "new-grad": "new-grad", "full-time": "new-grad", "part-time": "part-time", any: "all" }[alerts.type || "internship"];
   const p = new URLSearchParams({ tab });
   if (alerts.keywords) p.set("q", alerts.keywords.split(",")[0].trim());
   if (alerts.location) p.set("where", alerts.location);

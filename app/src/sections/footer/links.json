@@ -1,7 +1,7 @@
 [
   {"title": "Jobs", "links": [
     {"label": "Internships", "href": "#tab=internship", "menus": []},
-    {"label": "Full-time", "href": "#tab=full-time", "menus": []},
+    {"label": "New grad", "href": "#tab=new-grad", "menus": []},
     {"label": "Part-time", "href": "#tab=part-time", "menus": []},
     {"label": "Posted today", "href": "#tab=all&age=1", "menus": []},
     {"label": "Search elsewhere", "href": "#", "menus": [

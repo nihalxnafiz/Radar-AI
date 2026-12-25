@@ -277,6 +277,58 @@ def urllib_error():
     return urllib.error.URLError("HTTP 429")
 
 
+class TestStudents(unittest.TestCase):
+    def job(self, title, employment=""):
+        return radar.Job(uid="x", company="c", title=title, url="https://x", employment=employment)
+
+    def test_career_stage(self):
+        cases = {
+            "Legal Intern": "internship", "Concept Art Intern - Summer 2027": "internship",
+            "Software Engineer, New Grad": "entry", "Associate Product Manager": "entry",
+            "Assistant Editor, Visuals": "entry", "Marketing Coordinator": "entry",
+            "Registered Nurse - New Graduate": "entry", "Brex Rotational Program": "entry",
+            "Analyst I, Early Career": "entry", "Teacher (2026-27)": "entry",
+            "Senior Engineer (New Graduate | 0-2 Years)": "entry",
+            "Senior Accountant": "", "Associate General Counsel": "", "Software Engineer II": "",
+            "Account Executive": "", "Assistant Manager": "", "Lead Teacher": "",
+        }
+        for title, want in cases.items():
+            self.assertEqual(radar.career_stage(self.job(title)), want, title)
+        # A whole list of new-grad roles counts as entry level.
+        self.assertEqual(radar.career_stage(self.job("Product Designer", "Full-time, New grad")), "entry")
+
+    def test_field_of(self):
+        cases = {
+            "Software Engineer, Finance": "tech", "Data Analyst Intern": "tech",
+            "Legal Intern": "law", "Policy Fellow": "law", "Math Tutor": "education",
+            "Registered Nurse - New Graduate": "health", "Recruiting Coordinator": "people",
+            "Banqueting Intern": "hospitality", "Assistant Editor, Visuals": "media",
+            "Concept Art Intern": "media", "Assistant Government Editor": "media", "Brand Marketing Intern": "marketing",
+            "2027 Economist Intern": "business", "Capital Markets Intern": "business",
+            "Mechanical Engineering Intern": "engineering", "Intern": "other",
+        }
+        for title, want in cases.items():
+            self.assertEqual(radar.field_of(self.job(title)), want, title)
+        # Every code is one the website knows.
+        self.assertEqual([c for c, _, _ in radar.FIELDS],
+                         ["tech", "media", "law", "education", "health", "people", "hospitality", "marketing", "business", "engineering"])
+
+    def test_students_only_board_and_export(self):
+        jobs = [self.job("Finance Intern"), self.job("Managing Director, Credit"), self.job("Associate Editor")]
+        with mock.patch.object(radar, "get_json", return_value={}), \
+             mock.patch.dict(radar.PARSERS, {"greenhouse": lambda d, n, b: list(jobs)}):
+            kept = radar.fetch_company({"ats": "greenhouse", "board": "x", "students_only": True})
+            every = radar.fetch_company({"ats": "greenhouse", "board": "x"})
+        self.assertEqual([j.title for j in kept], ["Finance Intern", "Associate Editor"])
+        self.assertEqual(len(every), 3)
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d) / "jobs.json"
+            radar.write_export({}, kept, [], out)
+            rows = {r["title"]: r for r in json.loads(out.read_text())["jobs"]}
+        self.assertEqual((rows["Finance Intern"]["stage"], rows["Finance Intern"]["field"]), ("internship", "business"))
+        self.assertEqual((rows["Associate Editor"]["stage"], rows["Associate Editor"]["field"]), ("entry", "media"))
+
+
 class TestConfig(unittest.TestCase):
     def test_shipped_config_loads(self):
         import tomllib

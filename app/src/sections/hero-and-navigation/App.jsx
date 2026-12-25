@@ -4,7 +4,7 @@ import {REPO} from '../../data.js';
 
 // Menu destinations. "#tab=…" links switch the job list's tab and scroll to it.
 const destinations = {
-  jobs: [['Internships', '#tab=internship'], ['Full-time', '#tab=full-time'], ['Part-time', '#tab=part-time'], ['All jobs', '#tab=all']],
+  jobs: [['Internships', '#tab=internship'], ['New grad', '#tab=new-grad'], ['Part-time', '#tab=part-time'], ['All jobs', '#tab=all']],
   helper: [['Download Radar Helper', 'radar-helper.zip'], ['How to install', '#install']],
 };
 export function RadarMark({size = 20, light = false}) {
@@ -45,6 +45,6 @@ export default function App(){
         <a className="mobile-item" href="#helper" onClick={close}>Radar Helper</a><a className="mobile-item" href="#install" onClick={close}>Install the helper</a><a className="mobile-item" href={REPO} target="_blank" rel="noreferrer">GitHub</a>
       </nav>
     </header>
-    <section className="hero" id="top"><div className="hero-inner"><h1>Newest jobs, first.</h1><p>Jobs in every field and every city, from healthcare and hospitality to teaching and tech. Checked every 15 minutes.</p></div></section>
+    <section className="hero" id="top"><div className="hero-inner"><h1>Internships and new-grad jobs, first.</h1><p>For students in every major, from business, nursing and journalism to art, law and engineering. Checked every 15 minutes.</p></div></section>
   </main>
 }

@@ -1,10 +1,12 @@
 # Radar
 
-**The newest jobs in every field and every city, first — plus a helper that fills in the boring parts of applications.**
+**Internships and new-grad jobs for students in every major, first — plus a helper that fills in the boring parts of applications.**
 
 - **Website:** https://nihalxnafiz.github.io/Radar-AI/ — one simple list, newest at the top,
-  grouped into Today / Yesterday / This week. Tabs for Internships, Full-time and Part-time,
-  a search box and a location box. That's it.
+  grouped into Today / Yesterday / This week. Tabs for Internships, New grad and Part-time,
+  a row of fields (Business & finance, Marketing & comms, Media, design & arts, Law, policy &
+  nonprofit, Education, Health & science, People & HR, Hospitality & retail, Engineering,
+  Tech & data), a search box and a location box.
 - **Radar Helper (browser extension):** on a job application, click it and it fills your
   name, email, phone, links and school and attaches your resume. **You** check it, answer the
   other questions and press submit. It can also pop up a notification when new jobs that
@@ -17,6 +19,11 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 - **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters) listed in `config.toml`, read through
   each system's official public job-board API. Radar uses no private or unofficial APIs.
 - **SimplifyJobs lists:** thousands of Summer 2027 internships and new-grad jobs.
+
+Boards marked `students_only = true` (banks, newsrooms, game studios, nonprofits...) only send
+their internships and new-grad / entry-level roles. Every job gets two labels in `radar.py`:
+a career stage (`career_stage`: internship, entry, or neither) and a field (`field_of`, the
+`FIELDS` list). Both are worked out from the job title, so a few land in the wrong field.
 
 LinkedIn, Handshake, Wellfound and Indeed don't allow automatic checking, so the website has
 one-click links that run your same search on them.

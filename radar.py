@@ -360,11 +360,18 @@ def fetch_company(c: dict) -> list[Job]:
         jobs = PARSERS[ats](get_json(BOARD_URLS[ats].format(board=board)), name, c["board"])
     for j in jobs:
         j.source = f"{name} ({ats})"
+    if c.get("students_only"):
+        # Big employers: keep just their internships and new-grad / entry-level roles.
+        jobs = [j for j in jobs if career_stage(j)]
     return jobs
 
 
 def fetch_list(src: dict) -> list[Job]:
-    return parse_listings(get_json(src["url"]), src.get("name", "list"), src.get("employment", "Intern"))
+    jobs = parse_listings(get_json(src["url"]), src.get("name", "list"), src.get("employment", "Intern"))
+    if src.get("new_grad"):          # a whole list of new-grad roles
+        for j in jobs:
+            j.employment = (j.employment + ", New grad").strip(", ")
+    return jobs
 
 
 # ---------------------------------------------------------------- filtering
@@ -387,6 +394,95 @@ def job_type_of(job: Job) -> set[str]:
     t = job.text()
     found = {kind for kind, words in TYPE_WORDS.items() if any(_has_word(t, w) for w in words)}
     return found
+
+
+# ---------------------------------------------------------------- students
+# Radar is built for students: every job gets a career stage (internship / new grad /
+# entry level) and a field, so a student in any major can find their kind of role.
+_ENTRY = re.compile(
+    r"new[ -]?grad|graduate|recent grad|entry[- ]level|early[- ]career|university|campus|college|"
+    r"junior|\bjr\b|apprentice|trainee|fellow|teacher|rotation|rotational|associate|assistant|coordinator|"
+    r"\b(i|1)\b\s*(?:$|[,(\-–])|level (i|1)\b|\bstage\b|stagiaire|werkstudent|working student|"
+    r"residency|scholar|analyst program|leadership program|development program")
+_SENIOR = re.compile(
+    r"senior|\bsr\b|staff|principal|\blead\b|manager|director|head of|\bhead\b|\bvp\b|vice president|"
+    r"chief|\bii\b|\biii\b|\biv\b|\b[2-5]\b\s*(?:$|[,(\-–])|expert|experienced|general counsel|"
+    r"partner|architect|supervisor|professor|postdoc|attending")
+_ALWAYS_ENTRY = re.compile(r"associate product manager|rotational|graduate (scheme|program|programme)|new[ -]?grad")
+
+
+def career_stage(job: Job) -> str:
+    """'internship', 'entry' (new grad / entry level) or '' (needs experience)."""
+    if "internship" in job_type_of(job):
+        return "internship"
+    title = job.title.lower()
+    if "new grad" in job.employment.lower() or _ALWAYS_ENTRY.search(title):
+        return "entry"
+    if "part-time" in job_type_of(job) and not _SENIOR.search(title):
+        return ""          # part-time jobs have their own tab
+    return "entry" if _ENTRY.search(title) and not _SENIOR.search(title) else ""
+
+
+# (code, label, words in the title). First match wins, so the order matters:
+# "Software Engineer, Finance" is tech, "Government Editor" is media, "Legal Intern" is law.
+FIELDS = [
+    ("tech", "Tech & data", r"software|developer|programm|swe\b|front[- ]?end|back[- ]?end|full[- ]?stack|devops|"
+     r"site reliability|\bsre\b|cyber|security engineer|infosec|\bit\b|cloud|network engineer|machine learning|"
+     r"\bml\b|\bai\b|artificial intelligence|data scien|data engineer|data analy|analytics|\bdata\b|database|"
+     r"applied scientist|research engineer|computer|web|mobile|\\bios\\b|android|quant|algorithm|"
+     r"technical program|solutions engineer|sales engineer|qa engineer|test automation|robotics|embedded|firmware|"
+     r"compiler|technical staff|technical intern|information technology|application development|digital solutions|\bgis\b|"
+     r"geographic information|autonomy|autonomous|perception|formal methods|large model|world models|simulation|"
+     r"systems integration|semiconductor|\bchips?\b|silicon|asic|fpga|\bsta\b|synthesis|adas|r&d|physicist|electronics|"
+     r"microelectronic|mask technology|grid|radio frequency|\brf\b|cryogenic|automation|developpeur|développeur|"
+     r"informatique|entwickl|desarroll|applied research|research intern|onedrive|knowledge & reasoning|"
+     r"research scientist|recsys|telepresence|video generation|multimedia lab"),
+    ("media", "Media, design & arts", r"journalis|editor|editorial|reporter|writer|writing|newsroom|news\b|"
+     r"video|producer|production|\bphoto(graph\w*)?\b|design|designer|\bart\b|artist|animat|illustrat|music|\bfilm|creative|"
+     r"game design|level design|narrative|audio|podcast|broadcast|studio|fashion|copy ?writ|ux\b|\bui\b|"
+     r"visual|3d|motion|content creator|publishing|museum|curator|archiv|theat"),
+    ("law", "Law, policy & nonprofit", r"legal|\blaw\b|paralegal|counsel|attorney|lawyer|policy|government|"
+     r"public affairs|advocacy|legislat|nonprofit|non-profit|fundrais|philanthrop|development and outreach|"
+     r"grants?\b|human rights|compliance|regulatory|civic|international affairs|public interest|campaign"),
+    ("education", "Education", r"teach|tutor|education|school|curriculum|instruct|academic|classroom|"
+     r"learning specialist|literacy|admissions|student success|enrollment|camp counselor|lecturer|paraprofessional"),
+    ("health", "Health & science", r"nurs|\brn\b|\blpn\b|clinic|patient|medical|health|pharm|physician|therap|"
+     r"counsel+or|psycholog|social work|caregiver|care (aide|assistant|coordinator)|dental|veterin|lab\b|laborator|"
+     r"biolog|biotech|chemist|scien|research associate|genetic|molecular|life sciences|ecolog|environment|"
+     r"sustainab|conservation|wildlife|nutrition|dietit|fitness|wellness|public health|epidemiol|spa\b|pilates|"
+     r"yoga|care advocate|phlebotom|genomic|research|predoctoral|postdoc"),
+    ("people", "People & HR", r"recruit|talent|people (ops|operations|partner|team)|human resources|\bhr\b|"
+     r"payroll|compensation|benefits|workplace|candidate experience|onboarding|learning and development|\bl&d\b"),
+    ("hospitality", "Hospitality & retail", r"hospitality|hotel|front desk|front office|guest|concierge|chef|cook|"
+     r"kitchen|culinary|barista|server|bartend|restaurant|catering|banquet|housekeep|food|beverage|retail|store|"
+     r"boutique|stylist|cashier|merchandis|reservation|travel|tourism|event staff|f&b|réception|cuisine|"
+     r"restauration|serveur|serveuse|hôtel|hotelier|gouvernant|hospedagem|anfitri|resident experience|"
+     r"guest service|coach\b|receptionist|sales associate|warehouse|fulfillment|fleet|service associate"),
+    ("marketing", "Marketing & communications", r"marketing|brand|communications|\bcomms\b|public relations|"
+     r"\bpr\b|social media|content|growth|\bseo\b|events?\b|community|advertis|media (buy|plan)|influencer|"
+     r"lifecycle|crm\b|demand gen|partnership marketing|press|campaign|audience|insights|media intelligence|"
+     r"social commerce|communication|chargé\(e\) de communication"),
+    ("business", "Business & finance", r"financ|accounting|accountant|audit|\btax\b|bank|investment|investor|"
+     r"capital|trading|trader|econom|strategy|strategist|consult|operations|\bops\b|supply chain|procurement|"
+     r"purchasing|logistics|sales|account executive|account manager|business|customer|client|partnerships|"
+     r"real estate|actuar|risk|treasury|wealth|insurance|underwrit|credit|analyst|administrative|executive assistant|"
+     r"office|planner|buyer|product|project|program|deployment strategist|stress testing|controller|"
+     r"graduate programme|leadership|management trainee|people intelligence|backoffice|back office|"
+     r"regional planning|aviation|color coordinator"),
+    ("engineering", "Engineering", r"engineer|mechanical|electrical|civil|chemical|manufactur|hardware|aerospace|"
+     r"industrial|process|quality|technician|automotive|structural|materials|energy|construction|architect|"
+     r"maintenance|mechanic|electrician|welder|cnc|assembly|production associate|photonic|optic|image sensor|thin film"),
+]
+_FIELD_RX = [(code, re.compile(rx)) for code, _, rx in FIELDS]
+
+
+def field_of(job: Job) -> str:
+    """Which field a job belongs to (a code from FIELDS), or 'other'."""
+    title = job.title.lower()
+    for code, rx in _FIELD_RX:
+        if rx.search(title):
+            return code
+    return "other"
 
 
 def matches(job: Job, f: dict) -> tuple[bool, str]:
@@ -710,6 +806,7 @@ def write_export(cfg: dict, jobs: list[Job], errors: list[str], out: Path, seen:
         rows.append({
             "id": j.uid, "title": j.title, "company": j.company, "location": j.location,
             "url": j.url, "types": job_types_for_display(j), "terms": j.terms,
+            "stage": career_stage(j), "field": field_of(j),
             "posted": int(j.posted) if j.posted else None, "source": j.source,
             "found": int(found) if found else None,   # when the radar first saw it
         })

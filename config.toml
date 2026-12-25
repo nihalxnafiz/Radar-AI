@@ -51,13 +51,14 @@ max_age_days = 14
 #  Company job boards to watch directly. These are checked first-hand,
 #  so you hear about a post the minute the company publishes it.
 #
-#  ats   = which system the company uses: "greenhouse", "lever" or "ashby"
+#  ats   = which system the company uses: "greenhouse", "lever", "ashby" or "smartrecruiters"
 #  board = the company's name in that system's link, for example:
 #            jobs.ashbyhq.com/notion            -> ats "ashby",      board "notion"
 #            boards.greenhouse.io/stripe        -> ats "greenhouse", board "stripe"
 #            jobs.lever.co/palantir             -> ats "lever",      board "palantir"
 #            jobs.smartrecruiters.com/Visa1     -> ats "smartrecruiters", board "Visa1"
 #  Find it by clicking "Apply" on any job at the company and looking at the link.
+#  students_only = true  keeps only internships and new-grad / entry-level roles.
 #  Run `python radar.py --check` to test every board.
 # ================================================================
 
@@ -370,6 +371,224 @@ ats = "smartrecruiters"
 board = "Canva"
 max_jobs = 300
 
+# ================================================================
+#  Student programs: employers with internships, graduate programmes and
+#  entry-level roles across many majors (finance, journalism, law, policy,
+#  art, education, science...). students_only = true keeps just their
+#  internships and new-grad / entry-level roles, not every job they have.
+# ================================================================
+# Finance & trading
+[[companies]]
+name = "Point72"
+ats = "greenhouse"
+board = "point72"
+students_only = true
+
+[[companies]]
+name = "Bridgewater"
+ats = "greenhouse"
+board = "bridgewater89"
+students_only = true
+
+[[companies]]
+name = "IMC Trading"
+ats = "greenhouse"
+board = "imc"
+students_only = true
+
+[[companies]]
+name = "Jump Trading"
+ats = "greenhouse"
+board = "jumptrading"
+students_only = true
+
+[[companies]]
+name = "Schonfeld"
+ats = "greenhouse"
+board = "schonfeld"
+students_only = true
+
+[[companies]]
+name = "Tower Research"
+ats = "greenhouse"
+board = "towerresearchcapital"
+students_only = true
+
+[[companies]]
+name = "Virtu"
+ats = "greenhouse"
+board = "virtu"
+students_only = true
+
+[[companies]]
+name = "Akuna Capital"
+ats = "greenhouse"
+board = "akunacapital"
+students_only = true
+
+[[companies]]
+name = "Flow Traders"
+ats = "greenhouse"
+board = "flowtraders"
+students_only = true
+
+[[companies]]
+name = "General Atlantic"
+ats = "greenhouse"
+board = "generalatlantic"
+students_only = true
+
+[[companies]]
+name = "Robinhood"
+ats = "greenhouse"
+board = "robinhood"
+students_only = true
+
+[[companies]]
+name = "Affirm"
+ats = "greenhouse"
+board = "affirm"
+students_only = true
+
+[[companies]]
+name = "Brex"
+ats = "greenhouse"
+board = "brex"
+students_only = true
+
+[[companies]]
+name = "Ramp"
+ats = "ashby"
+board = "ramp"
+students_only = true
+
+# News, media & communications
+[[companies]]
+name = "The New York Times"
+ats = "greenhouse"
+board = "thenewyorktimes"
+students_only = true
+
+[[companies]]
+name = "Semafor"
+ats = "greenhouse"
+board = "semafor"
+students_only = true
+
+[[companies]]
+name = "Axios"
+ats = "greenhouse"
+board = "axios"
+students_only = true
+
+[[companies]]
+name = "ProPublica"
+ats = "greenhouse"
+board = "propublica"
+students_only = true
+
+[[companies]]
+name = "FGS Global"
+ats = "greenhouse"
+board = "fgsglobal"
+students_only = true
+
+[[companies]]
+name = "VaynerMedia"
+ats = "greenhouse"
+board = "vaynermedia"
+students_only = true
+
+[[companies]]
+name = "Wpromote"
+ats = "lever"
+board = "wpromote"
+students_only = true
+
+# Policy, rights & nonprofits
+[[companies]]
+name = "Human Rights Watch"
+ats = "greenhouse"
+board = "humanrightswatch"
+students_only = true
+
+[[companies]]
+name = "Acumen"
+ats = "greenhouse"
+board = "acumen"
+students_only = true
+
+# Art, games & design
+[[companies]]
+name = "Riot Games"
+ats = "greenhouse"
+board = "riotgames"
+students_only = true
+
+[[companies]]
+name = "Epic Games"
+ats = "greenhouse"
+board = "epicgames"
+students_only = true
+
+[[companies]]
+name = "Roblox"
+ats = "greenhouse"
+board = "roblox"
+students_only = true
+
+# Education & tutoring
+[[companies]]
+name = "Saga Education"
+ats = "greenhouse"
+board = "sagaeducation"
+students_only = true
+
+# Science & medicine
+[[companies]]
+name = "AbbVie"
+ats = "smartrecruiters"
+board = "AbbVie"
+students_only = true
+max_jobs = 500
+
+[[companies]]
+name = "Ginkgo Bioworks"
+ats = "greenhouse"
+board = "ginkgobioworks"
+students_only = true
+
+# Big employers with interns in many teams (finance, legal, people, marketing, sales)
+[[companies]]
+name = "MongoDB"
+ats = "greenhouse"
+board = "mongodb"
+students_only = true
+
+[[companies]]
+name = "Datadog"
+ats = "greenhouse"
+board = "datadog"
+students_only = true
+
+[[companies]]
+name = "Cloudflare"
+ats = "greenhouse"
+board = "cloudflare"
+students_only = true
+
+[[companies]]
+name = "Pinterest"
+ats = "greenhouse"
+board = "pinterest"
+students_only = true
+
+[[companies]]
+name = "DoorDash"
+ats = "greenhouse"
+board = "doordashusa"
+students_only = true
+
 
 [[lists]]
 name = "Simplify Summer 2027"
@@ -381,3 +600,4 @@ url = "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev
 name = "Simplify New Grad"
 url = "https://raw.githubusercontent.com/SimplifyJobs/New-Grad-Positions/dev/.github/scripts/listings.json"
 employment = "Full-time"
+new_grad = true

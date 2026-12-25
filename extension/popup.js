@@ -95,7 +95,7 @@ $("resumeRemove").addEventListener("click", async () => {
 
 // ---------- Alerts tab
 $("alertsOn").checked = !!alerts.on;
-$("aType").value = alerts.type || "internship";
+$("aType").value = alerts.type === "full-time" ? "new-grad" : alerts.type || "internship";
 $("aKeywords").value = alerts.keywords || "";
 $("aLocation").value = alerts.location || "";
 const syncOff = () => $("alertPrefs").classList.toggle("off", !$("alertsOn").checked);
