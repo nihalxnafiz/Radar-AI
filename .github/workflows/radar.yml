@@ -50,7 +50,8 @@ jobs:
           mkdir -p state
           if git fetch -q --depth=1 origin radar-state 2>/dev/null; then
             git show FETCH_HEAD:seen.json > state/seen.json
-            echo "Loaded state/seen.json from the radar-state branch"
+            git show FETCH_HEAD:cache.json > state/cache.json 2>/dev/null || true
+            echo "Loaded the radar's memory from the radar-state branch"
           else
             echo "No radar-state branch yet; starting fresh"
           fi
@@ -74,8 +75,10 @@ jobs:
       # GitHub from pausing the 15-minute schedule.
       - name: Save what has been seen
         run: |
-          blob=$(git hash-object -w state/seen.json)
-          tree=$(printf '100644 blob %s\tseen.json\n' "$blob" | git mktree)
+          # seen.json: when each job was first seen. cache.json: last results of hourly boards (Workday).
+          tree=$(for f in seen.json cache.json; do
+            [ -f "state/$f" ] && printf '100644 blob %s\t%s\n' "$(git hash-object -w "state/$f")" "$f"
+          done | git mktree)
           commit=$(git -c user.name="job-radar-bot" -c user.email="job-radar-bot@users.noreply.github.com" \
             commit-tree "$tree" -m "radar: seen jobs as of $(date -u +%Y-%m-%dT%H:%MZ)")
           git push -q -f origin "$commit:refs/heads/radar-state"

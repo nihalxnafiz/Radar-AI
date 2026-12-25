@@ -39,7 +39,7 @@ function buildItems(pool, kind, minRole = 2) {
       continue;
     }
     const seen = new Set();
-    for (const part of String(j.location || '').split(/;|\||\/|\n|\s+or\s+|\s+and\s+/i)) {
+    for (const part of String(j.location || '').replace(/\s*\(\+\d+ more\)/, '').split(/;|\||\/|\n|\s+or\s+|\s+and\s+/i)) {
       if (/remote/i.test(part)) { if (!seen.has('remote')) { seen.add('remote'); tally(out, 'Remote'); } continue; }
       for (const p of Places.parse(part)) {
         const raw = p.label.trim();

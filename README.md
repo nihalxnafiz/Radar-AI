@@ -14,7 +14,8 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 
 ## Where the jobs come from
 
-- **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters) listed in `config.toml`.
+- **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters, Workday) listed in `config.toml`.
+  Workday is what most big employers use: NVIDIA, Target, Pfizer, Boeing, hospitals and more.
 - **SimplifyJobs lists:** thousands of Summer 2027 internships and new-grad jobs.
 - **Adzuna (optional):** collects jobs from thousands of job sites. Best for part-time and
   local jobs. Free key at developer.adzuna.com, then add repository secrets `ADZUNA_APP_ID`
@@ -23,6 +24,23 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 LinkedIn, Handshake and Indeed don't allow automatic checking, so the website has
 one-click links that run your same search on them.
 
+
+## Where things are (for debugging)
+
+| Path | What it is |
+|---|---|
+| `radar.py` | The collector: reads every job board, filters, writes `jobs.json` for the site |
+| `config.toml` | Which companies and sources are watched, and the default filters |
+| `tests/` | Offline tests: `python -m unittest discover tests` |
+| `app/` | The website (React + Vite). Each page section is its own folder in `app/src/sections/` |
+| `extension/` | Radar Helper, the Chrome extension. `places.js` is shared with the website |
+| `.github/workflows/radar.yml` | The 15-minute job: test, build the site, collect jobs, publish |
+| `radar-state` branch | The radar's memory: `seen.json` (when each job first appeared) and `cache.json` (last results from Workday sites). Kept off `main` on purpose, so `main` only holds real changes |
+
+- **Did a run work?** Open the Actions tab and click a run: the summary lists jobs per source and any board that failed.
+- **Check every board by hand:** `python radar.py --check`.
+- **Workday employers** (`ats = "workday"`, with `url` = their myworkdayjobs.com careers page) limit how often they can be asked. Each run refreshes at most 3 of them (`slow_boards_per_run`), each at most hourly, newest 200 postings. If one says "too many requests", its last good results stay up and the run summary says so.
+- **Start the memory over:** delete the `radar-state` branch. The next run starts fresh and saves the current jobs quietly (no flood of "new").
 ## Install Radar Helper (2 minutes, Chrome / Edge / Brave)
 
 1. On the website, click **Get the helper → Download Radar Helper** (top right).
@@ -50,6 +68,8 @@ jobs.ashbyhq.com/notion             -> ats = "ashby",      board = "notion"
 boards.greenhouse.io/stripe         -> ats = "greenhouse", board = "stripe"
 jobs.lever.co/palantir              -> ats = "lever",      board = "palantir"
 jobs.smartrecruiters.com/Visa1      -> ats = "smartrecruiters", board = "Visa1"
+target.wd5.myworkdayjobs.com/targetcareers
+                                    -> ats = "workday", url = "https://target.wd5.myworkdayjobs.com/targetcareers"
 ```
 
 Saving `config.toml` on GitHub updates the site within a few minutes.

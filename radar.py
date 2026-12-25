@@ -24,13 +24,14 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import tomllib
 import urllib.error
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -60,6 +61,14 @@ class Job:
 # ---------------------------------------------------------------- http
 def get_json(url: str, timeout: int = 20):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def post_json(url: str, body: dict, timeout: int = 20, headers: dict | None = None):
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
+                                 headers={"User-Agent": USER_AGENT, "Accept": "application/json",
+                                          "Content-Type": "application/json", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -145,6 +154,121 @@ def parse_smartrecruiters(data: dict, company: str, board: str) -> list[Job]:
     return jobs
 
 
+def _workday_posted(text: str | None, now: float | None = None) -> float | None:
+    """'Posted Today' / 'Posted Yesterday' / 'Posted 3 Days Ago' / 'Posted 30+ Days Ago' -> unix seconds."""
+    if not text:
+        return None
+    now = now if now is not None else time.time()
+    t = text.lower()
+    if "today" in t:
+        return now
+    if "yesterday" in t:
+        return now - 86400
+    m = re.search(r"(\d+)\+?\s*day", t)
+    return now - int(m.group(1)) * 86400 if m else None
+
+
+# Countries Workday sites commonly write before or after the city.
+_WD_COUNTRIES = {c.lower(): c for c in [
+    "India", "Israel", "Japan", "China", "Canada", "Mexico", "Brazil", "Germany", "France", "United Kingdom", "UK",
+    "Ireland", "Netherlands", "Spain", "Italy", "Poland", "Singapore", "Australia", "Taiwan", "Korea", "South Korea",
+    "Switzerland", "Sweden", "Denmark", "Finland", "Norway", "Belgium", "Austria", "Czech Republic", "Czechia",
+    "Romania", "Philippines", "Vietnam", "Thailand", "Malaysia", "Indonesia", "Argentina", "Chile", "Colombia",
+    "Costa Rica", "Portugal", "Hungary", "Greece", "Turkey", "United Arab Emirates", "UAE", "Saudi Arabia", "Egypt",
+    "South Africa", "Nigeria", "Kenya", "New Zealand", "Hong Kong", "Peru", "Puerto Rico"]}
+
+
+_US_STATES = {n.lower(): c for c, n in {
+    "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
+    "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia",
+    "HI": "Hawaii", "ID": "Idaho", "IL": "Illinois", "IN": "Indiana", "IA": "Iowa", "KS": "Kansas",
+    "KY": "Kentucky", "LA": "Louisiana", "ME": "Maine", "MD": "Maryland", "MA": "Massachusetts", "MI": "Michigan",
+    "MN": "Minnesota", "MS": "Mississippi", "MO": "Missouri", "MT": "Montana", "NE": "Nebraska", "NV": "Nevada",
+    "NH": "New Hampshire", "NJ": "New Jersey", "NM": "New Mexico", "NY": "New York", "NC": "North Carolina",
+    "ND": "North Dakota", "OH": "Ohio", "OK": "Oklahoma", "OR": "Oregon", "PA": "Pennsylvania",
+    "RI": "Rhode Island", "SC": "South Carolina", "SD": "South Dakota", "TN": "Tennessee", "TX": "Texas",
+    "UT": "Utah", "VT": "Vermont", "VA": "Virginia", "WA": "Washington", "WV": "West Virginia",
+    "WI": "Wisconsin", "WY": "Wyoming"}.items()}
+
+
+def _us_state_city(words: list[str]) -> str | None:
+    """['Arizona', 'Phoenix'] / ['New', 'Mexico', 'Albuquerque'] / ['CA', 'Santa', 'Clara'] -> 'City, ST'."""
+    for n in (3, 2, 1):
+        if len(words) > n:
+            head = " ".join(words[:n])
+            code = head if n == 1 and re.fullmatch(r"[A-Z]{2}", head) and head.lower() in {v.lower() for v in _US_STATES.values()} else _US_STATES.get(head.lower())
+            if code:
+                return " ".join(words[n:]) + ", " + code
+    return None
+
+
+def _city_country(words: list[str]) -> str:
+    """['Bangalore', 'India'] or ['Japan', 'Tokyo'] -> 'Bangalore, India' / 'Tokyo, Japan'."""
+    for n in (3, 2, 1):
+        if len(words) > n:
+            tail, head = " ".join(words[-n:]), " ".join(words[:n])
+            if tail.lower() in _WD_COUNTRIES:
+                return " ".join(words[:-n]) + ", " + _WD_COUNTRIES[tail.lower()]
+            if head.lower() in _WD_COUNTRIES:
+                return " ".join(words[n:]) + ", " + _WD_COUNTRIES[head.lower()]
+    return " ".join(words)
+
+
+def _workday_location(text: str, path: str) -> str:
+    """'5 Locations' says nothing, so use the main location in the job link
+    ('/job/US-CA-Santa-Clara/...' -> 'Santa Clara, CA (+4 more)')."""
+    text = re.sub(r"^(?:USA|US|United States)\s+-\s+", "", (text or "").strip())   # "USA - Hazelwood, MO"
+    text = re.sub(r"\b(\w+) \1\b", r"\1", text)                                    # "Shanghai Shanghai, China"
+    m = re.fullmatch(r"(\d+) Locations?", text)
+    if not m:
+        d = re.fullmatch(r"([A-Za-z][A-Za-z .'-]*?)-([A-Z]{2})", text)                    # "Oak Bluffs-MA"
+        if d:
+            return f"{d.group(1).strip()}, {d.group(2)}"
+        # Street address: "1100 SW 57th St, Topeka,KS 66609-1261" -> "Topeka, KS"
+        a = re.search(r",\s*([A-Za-z][A-Za-z .'-]+?),\s*([A-Z]{2})\s*\d{5}", text)
+        if a:
+            return f"{a.group(1).strip()}, {a.group(2)}"
+        # Country first: "US, CA, Santa Clara" -> "Santa Clara, CA"
+        u = re.fullmatch(r"(?:US|USA|United States)\s*[,-]\s*([A-Za-z ]+?)\s*[,-]\s*(.+)", text)
+        if u:
+            code = u.group(1) if re.fullmatch(r"[A-Z]{2}", u.group(1)) else _US_STATES.get(u.group(1).lower())
+            if code:
+                return f"{u.group(2).strip()}, {code}"
+        # "Japan - Tokyo", "Israel, Yokneam" -> "Tokyo, Japan", "Yokneam, Israel"
+        pieces = [x.strip() for x in re.split(r"\s*[,-]\s+|\s+-\s*", text) if x.strip()]
+        if len(pieces) == 2 and pieces[0].lower() in _WD_COUNTRIES and pieces[1].lower() not in _WD_COUNTRIES:
+            return f"{pieces[1]}, {_WD_COUNTRIES[pieces[0].lower()]}"
+        return text
+    slug = (path.split("/job/", 1)[1].split("/", 1)[0] if "/job/" in path else "")
+    parts = [x for x in slug.split("-") if x]
+    if len(parts) >= 3 and parts[0] in ("US", "USA"):
+        main = _us_state_city(parts[1:]) or " ".join(parts[1:])        # US-CA-Santa-Clara, US-Arizona-Phoenix
+    else:
+        main = _city_country(parts)
+    more = int(m.group(1)) - 1
+    return (main + (f" (+{more} more)" if more > 0 else "")) if main else text
+
+
+def parse_workday(data: dict, company: str, base: str, now: float | None = None) -> list[Job]:
+    """One page from a Workday careers site (base = 'https://x.wd5.myworkdayjobs.com/Site')."""
+    tenant = urllib.parse.urlparse(base).hostname.split(".")[0]
+    out = []
+    for p in data.get("jobPostings", []):
+        path = p.get("externalPath") or ""
+        if not path or not p.get("title"):
+            continue
+        req_id = (p.get("bulletFields") or [path.rsplit("_", 1)[-1]])[0]
+        out.append(Job(
+            uid=f"workday:{tenant}:{req_id}",
+            company=company,
+            title=p["title"].strip(),
+            url=base.rstrip("/") + path,
+            location=_workday_location(p.get("locationsText", ""), path),
+            posted=_workday_posted(p.get("postedOn"), now),
+        ))
+    return out
+
+
 def parse_adzuna(data: dict, search_name: str) -> list[Job]:
     """Adzuna search results (an aggregator of many job sites)."""
     jobs = []
@@ -196,8 +320,69 @@ PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_
            "smartrecruiters": parse_smartrecruiters}
 
 
+WORKDAY_HEADERS = {
+    # Workday turns away requests that don't look like a browser.
+    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "Accept-Language": "en-US",
+}
+
+
+def workday_api(url: str) -> tuple[str, str]:
+    """'https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite' ->
+    (base for job links, jobs API endpoint)."""
+    u = urllib.parse.urlparse(url)
+    tenant = u.hostname.split(".")[0]
+    segs = [x for x in u.path.split("/") if x and not re.fullmatch(r"[a-z]{2}-[A-Z]{2}", x)]
+    if not segs:
+        raise ValueError(f"Workday url needs the site name, e.g. https://{u.hostname}/SiteName")
+    site = segs[0]
+    return f"https://{u.hostname}/{site}", f"https://{u.hostname}/wday/cxs/{tenant}/{site}/jobs"
+
+
+_WORKDAY_LOCK = threading.Lock()   # one Workday site at a time: they share rate limits
+
+
+def fetch_workday(c: dict) -> list[Job]:
+    """Pages of 20, newest first, with a pause between pages (Workday rate-limits), up to max_jobs.
+    If Workday says 'too many requests' partway through, keep the pages already read."""
+    with _WORKDAY_LOCK:
+        return _fetch_workday(c)
+
+
+def _fetch_workday(c: dict) -> list[Job]:
+    base, api = workday_api(c["url"])
+    cap = int(c.get("max_jobs", 200))      # newest first, so 200 covers recent postings
+    jobs, offset, total = [], 0, None
+    while offset < cap:
+        for attempt in range(4):
+            try:
+                data = post_json(api, {"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""},
+                                 headers=WORKDAY_HEADERS)
+                break
+            except urllib.error.HTTPError as e:
+                if e.code != 429 or attempt == 3:
+                    if jobs and e.code == 429:
+                        return jobs
+                    raise
+                time.sleep(4 * 2 ** attempt)      # too many requests: wait 4, 8, 16 s and retry
+        page = parse_workday(data, c.get("name", base), base)
+        jobs += page
+        offset += 20
+        if total is None:
+            total = int(data.get("total") or 0)    # only the first page reports the total
+        if not data.get("jobPostings") or offset >= total:
+            break
+        time.sleep(1.0)
+    return jobs
+
+
 def fetch_company(c: dict) -> list[Job]:
     ats = c["ats"].lower()
+    if ats == "workday":
+        jobs = fetch_workday(c)
+        for j in jobs:
+            j.source = f"{c.get('name')} (workday)"
+        return jobs
     board = urllib.parse.quote(c["board"])
     name = c.get("name", c["board"])
     if ats == "smartrecruiters":
@@ -384,16 +569,51 @@ def alert(job: Job, note: str):
 NET_ERRORS = (urllib.error.URLError, ValueError, KeyError, TimeoutError, OSError)
 
 
-def collect(cfg: dict) -> tuple[list[Job], list[str]]:
+def company_key(c: dict) -> str:
+    return f"{c['ats'].lower()}:{c.get('board') or c.get('url')}"
+
+
+def refresh_minutes(c: dict) -> int:
+    """How often a board is re-read. Workday sites are rate-limited, so hourly by default."""
+    return int(c.get("every_minutes", 60 if c["ats"].lower() == "workday" else 0))
+
+
+def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]:
+    """Read every source. With a cache (dict kept between runs), boards with
+    every_minutes reuse their last results until due, and a board that fails
+    falls back to its last good results instead of disappearing."""
     jobs, errors = [], []
+    now = time.time()
+    companies = cfg.get("companies", [])
+
+    # Slow boards (Workday) are spread out: each run refreshes only the few that have
+    # waited longest; the rest show their last results.
+    allowed = None
+    if cache is not None:
+        due = [c for c in companies if refresh_minutes(c)
+               and now - (cache.get(company_key(c)) or {}).get("fetched", 0) >= refresh_minutes(c) * 60]
+        due.sort(key=lambda c: (cache.get(company_key(c)) or {}).get("fetched", 0))
+        allowed = {company_key(c) for c in due[:int(cfg.get("slow_boards_per_run", 3))]}
+
     # Company boards are fetched 8 at a time (there are dozens); results keep config order.
     def one(c):
+        key = company_key(c)
+        hit = (cache or {}).get(key)
+        fresh = hit and now - hit["fetched"] < refresh_minutes(c) * 60
+        if fresh or (allowed is not None and refresh_minutes(c) and key not in allowed):
+            return ([Job(**d) for d in hit["jobs"]] if hit else []), None
         try:
-            return fetch_company(c), None
+            found = fetch_company(c)
+            if cache is not None and refresh_minutes(c):
+                cache[key] = {"fetched": now, "jobs": [asdict(j) for j in found]}
+            return found, None
         except NET_ERRORS as e:
-            return [], f"{c.get('name', c.get('board'))} ({c.get('ats')}): {e}"
+            err = f"{c.get('name', c.get('board'))} ({c.get('ats')}): {e}"
+            if hit:
+                return [Job(**d) for d in hit["jobs"]], err + " (showing last good results)"
+            return [], err
     with ThreadPoolExecutor(max_workers=8) as pool:
-        for found, err in pool.map(one, cfg.get("companies", [])):
+        for found, err in pool.map(one, companies):
             jobs += found
             if err:
                 errors.append(err)
@@ -420,7 +640,15 @@ def source_key(uid: str) -> str:
 
 
 def run(cfg: dict, seen_path: Path, dry_run: bool = False, site: Path | None = None) -> int:
-    jobs, errors = collect(cfg)
+    cache_path = seen_path.parent / "cache.json"
+    try:
+        cache = json.loads(cache_path.read_text())
+    except (OSError, ValueError):
+        cache = {}
+    jobs, errors = collect(cfg, cache)
+    if not dry_run:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps(cache))
     for e in errors:
         print("  WARN could not read", e, file=sys.stderr)
 
@@ -501,10 +729,10 @@ def check_boards(cfg: dict) -> int:
     for c in cfg.get("companies", []):
         try:
             n = len(fetch_company(c))
-            print(f"  OK   {c['name']:<20} {c['ats']}:{c['board']}  ({n} open jobs)")
+            print(f"  OK   {c['name']:<20} {c['ats']}:{c.get('board') or c.get('url')}  ({n} open jobs)")
         except Exception as e:  # noqa: BLE001 - report every failure
             bad += 1
-            print(f"  FAIL {c.get('name'):<20} {c.get('ats')}:{c.get('board')}  {e}")
+            print(f"  FAIL {c.get('name'):<20} {c.get('ats')}:{c.get('board') or c.get('url')}  {e}")
     for s in cfg.get("lists", []):
         try:
             print(f"  OK   list {s['name']}  ({len(fetch_list(s))} listings)")
