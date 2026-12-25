@@ -314,7 +314,10 @@ class TestWorkday(unittest.TestCase):
                           ("Kansas City, Missouri", "Kansas City, MO"), ("Tbilisi, Georgia", "Tbilisi, Georgia"),
                           ("Atlanta, Georgia, USA", "Atlanta, GA"), ("Purchase New York (+1 more)", "Purchase, NY (+1 more)"),
                           ("Fort Washington", "Fort Washington"), ("London, United Kingdom", "London, United Kingdom"),
-                          ("San Francisco, New York, Seattle", "San Francisco, New York, Seattle")]:
+                          ("San Francisco, New York, Seattle", "San Francisco, New York, Seattle"),
+                          ("United States New York New York City (+1 more)", "New York City, NY (+1 more)"),
+                          ("JPN - Tokyo, Japan", "Tokyo, Japan"),
+                          ("New York, New York, United States; Austin, Texas", "New York, NY; Austin, TX")]:
             self.assertEqual(radar.tidy_location(raw), want)
 
 def urllib_error():

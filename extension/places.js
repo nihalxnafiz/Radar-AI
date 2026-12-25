@@ -144,7 +144,8 @@
   // "London, United Kingdom, Tokyo, Japan, New York, NY" -> three places.
   function parse(text) {
     const out = [];
-    const parts = String(text || "").split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
+    const parts = String(text || "").replace(/\(\+\d+ more\)/g, "")   // "Austin, TX (+2 more)"
+      .split(/[,;\n]/).map((t) => t.trim()).filter(Boolean);
     for (let i = 0; i < parts.length; i++) {
       const t = parts[i];
       const lower = t.toLowerCase();

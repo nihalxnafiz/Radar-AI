@@ -17,6 +17,7 @@ function loadWorld() {
 // time range, so each count is exactly what you'll see after picking it.
 const STOP = /\b(intern(ship)?s?|co-?op|summer|fall|autumn|winter|spring|new grad(uate)?|20\d\d|part[- ]time|full[- ]time|contract|temporary|i{1,3}|iv|level \d|entry[- ]level|early career|university grad(uate)?|student|sy|ay)\b/gi;
 const CANON = { 'new york city, ny': 'New York, NY', 'nyc': 'New York, NY', 'new york': 'New York, NY', 'new york city': 'New York, NY',
+  'new york, united states': 'New York, NY', 'new york city, united states': 'New York, NY',
   'sf': 'San Francisco, CA', 'san francisco': 'San Francisco, CA', 'la': 'Los Angeles, CA',
   'los angeles': 'Los Angeles, CA', 'dc': 'Washington, DC', 'washington dc': 'Washington, DC' };
 
@@ -131,7 +132,7 @@ function rank(items, typed, pool, kind, limit = 8, world = null) {
     for (const label of world) {
       if (extra.length >= 12) break;
       const l = label.toLowerCase();
-      if (have.has(l)) continue;
+      if (have.has(l) || have.has((CANON[l] || '').toLowerCase())) continue;   // "New York City, NY" = "New York, NY"
       const sc = score(label, '', t, tw);
       if (sc >= 0 && sc <= 2) extra.push({ label, kind: '', alt: '', score: sc });
     }

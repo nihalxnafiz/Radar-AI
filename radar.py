@@ -210,8 +210,11 @@ def tidy_location(loc: str) -> str:
     'New York, New York, United States' / 'New York - New York' / 'Kansas City, Missouri'.
     Anything else (other countries, lists of cities) is left alone."""
     loc = (loc or "").strip()
-    if not loc or re.search(r"[;|/]", loc):
+    if ";" in loc:                                  # "New York, New York, United States; Austin, Texas"
+        return "; ".join(tidy_location(x) for x in loc.split(";") if x.strip())
+    if not loc or re.search(r"[|/]", loc):
         return loc
+    loc = re.sub(r"^[A-Z]{3}\s+-\s+", "", loc)                    # "JPN - Tokyo, Japan"
     more = re.search(r"\s*\(\+\d+ more\)$", loc)
     tail = more.group(0) if more else ""
     core = loc[: len(loc) - len(tail)]
@@ -230,6 +233,10 @@ def tidy_location(loc: str) -> str:
             return f"{parts[0]}, {_US_STATES[st]}" + tail
         if re.fullmatch(r"[A-Z]{2}", parts[1]):
             return f"{parts[0]}, {parts[1]}" + tail
+    if len(parts) == 1 and parts[0].startswith("United States "):  # "United States New York New York City"
+        fixed = _us_state_city(parts[0].split()[2:])
+        if fixed:
+            return fixed + tail
     if len(parts) == 1 and not us and parts[0].lower() not in _US_STATES:
         words = parts[0].split()
         for n in (3, 2, 1):                                     # "Purchase New York"
