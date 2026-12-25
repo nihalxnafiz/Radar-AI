@@ -18,6 +18,8 @@
 }
 /* ---- Radar ---- */
 .customer-logos{font-family:'Inter Variable','Inter',system-ui,sans-serif}
+a.logo{color:inherit;text-decoration:none;transition:opacity .2s}a.logo:hover{opacity:.5}
+a.logo:focus-visible{outline:2px solid #05f;outline-offset:4px;border-radius:6px}
 .logos-caption{margin:0 0 6px;text-align:center;font-size:14px;line-height:1.4;color:#0a0a0a;opacity:.5;font-variation-settings:'wght' 450,'opsz' 14}
 .wordmark-text{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;color:#000;font-size:clamp(15px,1.4vw,20px);letter-spacing:-.02em;font-variation-settings:'wght' 650,'opsz' 24}
 }

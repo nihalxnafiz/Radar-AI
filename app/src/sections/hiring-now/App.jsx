@@ -12,18 +12,30 @@ const shuffle = values => {
   return result;
 };
 
-function topCompanies(jobs, n = 18) {
+// Household names first, in this order, when they have open jobs right now.
+const FEATURED = ['Apple', 'Microsoft', 'Google', 'Amazon', 'Meta', 'Netflix', 'Stripe', 'NVIDIA', 'Tesla',
+  'SpaceX', 'OpenAI', 'Airbnb', 'Spotify', 'Uber', 'Lyft', 'Disney', 'Nike', 'Starbucks', 'Salesforce', 'Adobe',
+  'Samsung', 'Sony', 'Intel', 'Oracle', 'IBM', 'Walmart', 'Target', 'Costco', 'Visa', 'Mastercard', 'PayPal',
+  'LinkedIn', 'Pinterest', 'Snap', 'Duolingo', 'Notion', 'Canva', 'Bosch', 'Accor', 'Pfizer',
+  'Johnson & Johnson', 'Goldman Sachs', 'JPMorgan', 'Morgan Stanley', 'Accenture', 'Deloitte', 'Boeing',
+  'Qualcomm', 'Capital One', 'Peloton', 'Ubisoft', 'Hearst', 'Equinox', 'One Medical'];
+
+function companyNames(jobs, n = 18) {
   const counts = new Map();
   for (const j of jobs) {
     const name = (j.company || '').trim();
-    if (name && name.length <= 16) counts.set(name, (counts.get(name) || 0) + 1);
+    if (name) counts.set(name, (counts.get(name) || 0) + 1);
   }
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([name]) => name);
+  const famous = FEATURED.filter((name) => counts.has(name));
+  // Not enough famous names hiring right now? Fill up with whoever has the most jobs.
+  const rest = [...counts.entries()].filter(([name]) => !famous.includes(name) && name.length <= 16)
+    .sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  return [...famous, ...rest].slice(0, n);
 }
 
 export function CustomerLogos() {
   const { data } = useJobs();
-  const names = useMemo(() => (data ? topCompanies(data.jobs) : []), [data]);
+  const names = useMemo(() => (data ? companyNames(data.jobs) : []), [data]);
   const [slots, setSlots] = useState([]);
   const [fading, setFading] = useState(null);
 
@@ -84,7 +96,7 @@ export function CustomerLogos() {
     <div className="logo-columns">
       <div className="partner-logo-grid" id="partner-grid">
         {(slots.length ? slots : Array.from({ length: 7 }, () => null)).map((key, index) => <div className={`slot${fading === index ? ' hidden' : ''}`} key={index}>
-          {key && <div className="logo"><span className="wordmark-text" title={key}>{key}</span></div>}
+          {key && <a className="logo" href={`#tab=all&age=0&q=${encodeURIComponent(key)}`} title={`See jobs at ${key}`}><span className="wordmark-text">{key}</span></a>}
         </div>)}
       </div>
     </div>
