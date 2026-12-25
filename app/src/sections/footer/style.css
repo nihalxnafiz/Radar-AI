@@ -64,5 +64,6 @@ ul{list-style:none}
 .status span{opacity:.6}
 .copyright{grid-column:span 2}
 .made{grid-column:span 4;opacity:.6}
+.version{display:block;margin-top:4px;opacity:.7}
 @media(max-width:950px){.status{margin:0 0 8px}.copyright{grid-column:span 12}.made{grid-column:span 12}}
 }

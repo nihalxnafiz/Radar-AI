@@ -153,7 +153,7 @@ export default function SuggestInput({ kind, value, pool, placeholder, onChange,
 
   return <div className="field">
     <input ref={ref} type="search" value={text} placeholder={placeholder} aria-label={placeholder.split(',')[0]}
-      autoComplete="off" spellCheck={false} name={`radar-${kind}`} role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={id}
+      autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} data-1p-ignore="" data-lpignore="true" data-bwignore="" data-form-type="other" role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={id}
       aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
       onChange={(e) => change(e.target.value)} onFocus={() => setOpen(true)}
       onBlur={() => setTimeout(() => setOpen(false), 120)} onKeyDown={onKey} />
