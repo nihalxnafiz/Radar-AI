@@ -1,0 +1,33 @@
+@scope (.radar-helper-root) {
+*{box-sizing:border-box}
+:scope{scrollbar-width:none}
+:scope::-webkit-scrollbar{display:none}
+:scope{margin:0;color:#090909;background:white;font-family:'Inter Variable','Inter',system-ui,sans-serif;font-size:16px;line-height:1.4;letter-spacing:-.16px;font-variation-settings:'wght' 400,'opsz' 14,'ital' 0;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+main{overflow:hidden}
+.sana-card{margin-inline:32px;border-radius:16px;padding:64px 43px 0;background:#f3f6f2;text-align:center;overflow:hidden;transition:all .6s cubic-bezier(.83,0,.17,1)}
+.sana-card.active{margin-inline:0;border-radius:0;padding-inline:75px}
+.card-content{display:flex;flex-direction:column;align-items:center;justify-content:center}
+h1,p{margin:0}
+h1{font-size:48px;line-height:1;font-weight:500;letter-spacing:-.96px;font-variation-settings:'wght' 500,'opsz' 18,'ital' 0}
+.card-content p{max-width:470px;margin-top:16px;opacity:.8}
+.explore{display:inline-flex;margin-top:16px;padding:10px 16px 7px;height:38px;border-radius:32px;background:#ff6400;color:white;text-decoration:none;line-height:22.4px;font-variation-settings:'wght' 450,'opsz' 14,'ital' 0;transition:opacity .2s ease}
+.explore:hover{opacity:.6}
+.explore:focus-visible{outline:2px solid #090909;outline-offset:4px}
+.features{max-width:912px;margin:48px auto 0;display:grid;grid-template-columns:repeat(4,1fr);gap:12px 24px;font-size:14px;line-height:19.6px;font-weight:450;font-variation-settings:'wght' 450,'opsz' 14,'ital' 0}
+.feature{display:flex;flex-direction:column;align-items:center}
+.feature-icon{display:block;margin-bottom:8px}
+.feature strong{font-weight:500;font-variation-settings:'wght' 500,'opsz' 14,'ital' 0}
+.feature span{opacity:.8;text-wrap:balance}
+.sana-photo{display:block;width:calc(100% + 86px);height:auto;max-width:none;margin-left:-43px;transition:all .6s cubic-bezier(.83,0,.17,1)}
+.active .sana-photo{width:calc(100% + 150px);margin-left:-75px}
+@media(max-width:950px){
+.sana-card{padding:42px 24px 0;margin-inline:24px}
+.sana-card.active{padding-inline:48px}
+h1{font-size:32px;letter-spacing:-.64px}
+.features{grid-template-columns:repeat(2,1fr);row-gap:32px}
+.sana-photo{margin-left:-24px;width:calc(100% + 48px)}
+.active .sana-photo{margin-left:-48px;width:calc(100% + 96px)}
+}
+/* ---- Radar ---- */
+.feature-icon{display:block;height:20px;margin-bottom:8px}
+}

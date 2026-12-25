@@ -1,0 +1,31 @@
+[
+  {"title": "Jobs", "links": [
+    {"label": "Internships", "href": "#tab=internship", "menus": []},
+    {"label": "Full-time", "href": "#tab=full-time", "menus": []},
+    {"label": "Part-time", "href": "#tab=part-time", "menus": []},
+    {"label": "Posted today", "href": "#tab=all&age=1", "menus": []},
+    {"label": "Search elsewhere", "href": "#", "menus": [
+      {"title": "Job sites", "links": [
+        {"label": "LinkedIn", "href": "https://www.linkedin.com/jobs/"},
+        {"label": "Handshake", "href": "https://app.joinhandshake.com/job-search"},
+        {"label": "Indeed", "href": "https://www.indeed.com/"},
+        {"label": "Google Jobs", "href": "https://www.google.com/search?ibp=htl;jobs&q=jobs"}
+      ]},
+      {"title": "Student and startup", "links": [
+        {"label": "Simplify", "href": "https://simplify.jobs/jobs"},
+        {"label": "Wellfound", "href": "https://wellfound.com/jobs"},
+        {"label": "USAJOBS", "href": "https://www.usajobs.gov/"}
+      ]}
+    ]}
+  ]},
+  {"title": "Radar Helper", "links": [
+    {"label": "What it does", "href": "#helper", "menus": []},
+    {"label": "Download", "href": "radar-helper.zip", "menus": []},
+    {"label": "How to install", "href": "#install", "menus": []}
+  ]},
+  {"title": "Project", "links": [
+    {"label": "GitHub", "href": "https://github.com/nihalxnafiz/Radar-AI", "menus": []},
+    {"label": "How it works", "href": "https://github.com/nihalxnafiz/Radar-AI#readme", "menus": []},
+    {"label": "Report a problem", "href": "https://github.com/nihalxnafiz/Radar-AI/issues", "menus": []}
+  ]}
+]

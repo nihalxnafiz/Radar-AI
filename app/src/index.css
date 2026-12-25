@@ -1,0 +1,8 @@
+/* Page-level base. Each section's own styles live in its @scope block. */
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
+body { margin: 0; background: #fff; color: #090909; font-family: 'Inter Variable', 'Inter', system-ui, sans-serif; }
+
+[class$="-root"] { isolation: isolate; }
+/* The fixed header and the fixed status pill must stay above later sections. */
+.hero-and-navigation-root { position: relative; z-index: 100; }
+.job-finder-root { position: relative; z-index: 20; }

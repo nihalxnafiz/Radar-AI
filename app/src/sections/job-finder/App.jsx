@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useJobs, when, ago, matchesTab, updatedText, store, Places } from '../../data.js';
+import SuggestInput from './SuggestInput.jsx';
+
+const PAGE = 30;
+const TABS = [['internship', 'Internships'], ['full-time', 'Full-time'], ['part-time', 'Part-time'], ['all', 'All']];
+const AGES = [[1, 'Today'], [3, '3 days'], [7, 'This week'], [0, 'Anytime']];
+
+const icon = (d) => <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>;
+const features = [
+  ['Fresh', 'Checked every 15 minutes', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M10 5.5V10l3 2"/></>)],
+  ['Simple', 'Newest first, nothing else', icon(<><path d="M4 6h12M4 10h12M4 14h7"/></>)],
+  ['Everywhere', 'Same search on LinkedIn, Handshake, Indeed', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c2 2.2 2.9 4.6 2.9 7.25S12 15.05 10 17.25C8 15.05 7.1 12.65 7.1 10S8 4.95 10 2.75z"/></>)],
+  ['Faster', 'Radar Helper fills the basics for you', icon(<><path d="M11 2.75 4.5 11h5l-1 6.25L15.5 9h-5l.5-6.25z"/></>)],
+];
+
+function dayGroup(t) {
+  const now = new Date();
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
+  if (t >= start) return 'Today';
+  if (t >= start - 86400) return 'Yesterday';
+  if (t >= start - 6 * 86400) return 'Earlier this week';
+  return 'Older';
+}
+
+function readHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  return {
+    tab: TABS.some(([t]) => t === p.get('tab')) ? p.get('tab') : 'internship',
+    q: p.get('q') || '', where: p.get('where') || '',
+    age: p.has('age') ? +p.get('age') || 0 : 7,
+  };
+}
+
+function writeHash(s) {
+  const p = new URLSearchParams();
+  if (s.tab !== 'internship') p.set('tab', s.tab);
+  if (s.q) p.set('q', s.q);
+  if (s.where) p.set('where', s.where);
+  if (s.age !== 7) p.set('age', s.age);
+  const h = p.toString();
+  history.replaceState(null, '', h ? '#' + h : location.pathname + location.search);
+}
+
+function Elsewhere({ tab, q, where }) {
+  const e = encodeURIComponent;
+  const typeWord = { internship: 'internship', 'part-time': 'part time' }[tab] || '';
+  const kw = [q, typeWord].filter(Boolean).join(' ');
+  const jt = { internship: 'I', 'full-time': 'F', 'part-time': 'P' }[tab] || '';
+  const links = [
+    ['LinkedIn', `https://www.linkedin.com/jobs/search/?keywords=${e(q)}${where ? '&location=' + e(where) : ''}${jt ? '&f_JT=' + jt : ''}&f_TPR=r604800&sortBy=DD`],
+    ['Handshake', `https://app.joinhandshake.com/job-search?query=${e(kw)}`],
+    ['Indeed', `https://www.indeed.com/jobs?q=${e(kw)}&l=${e(where)}&sort=date&fromage=7`],
+    ['Google', `https://www.google.com/search?ibp=htl;jobs&q=${e((kw || 'jobs') + ' jobs' + (where ? ' ' + where : ''))}`],
+  ];
+  return <p className="elsewhere">Didn’t find it? Same search on {links.map(([n, u]) => <a key={n} href={u} target="_blank" rel="noopener noreferrer">{n}</a>)}</p>;
+}
+
+export default function App() {
+  const { data, error } = useJobs();
+  const [s, setS] = useState(readHash);
+  const [shown, setShown] = useState(PAGE);
+  const lastVisit = useRef(store.get('radar.lastVisit', 0)).current;
+  const sectionRef = useRef(null);
+  const qRef = useRef(null);
+  const update = (patch) => { setS((prev) => ({ ...prev, ...patch })); setShown(PAGE); };
+
+  useEffect(() => { writeHash(s); }, [s]);
+  useEffect(() => {
+    // Menu links like "#tab=part-time" switch the tab and bring the list into view.
+    const onHash = () => {
+      if (!location.hash.includes('=')) return;
+      setS(readHash()); setShown(PAGE);
+      sectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    addEventListener('hashchange', onHash);
+    return () => removeEventListener('hashchange', onHash);
+  }, []);
+  useEffect(() => { if (data) store.set('radar.lastVisit', Math.floor(Date.now() / 1000)); }, [data]);
+  const arrivedWithSearch = useRef(location.hash.includes('=')).current;
+  useEffect(() => {
+    if (data && arrivedWithSearch) sectionRef.current?.scrollIntoView({ block: 'start' });
+  }, [data]);
+
+  const jobs = data ? data.jobs : [];
+  // Jobs in the current tab + time range: the list and the dropdown counts use these.
+  const pool = useMemo(() => {
+    const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0;
+    return jobs.filter((j) => matchesTab(j, s.tab) && (!min || when(j) >= min));
+  }, [jobs, s.tab, s.age]);
+  const list = useMemo(() => {
+    const words = s.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const places = Places.parse(s.where);
+    return pool.filter((j) => words.every((w) => j._text.includes(w)) && Places.matches(j.location, places))
+      .sort((a, b) => when(b) - when(a));
+  }, [pool, s.q, s.where]);
+
+  const groups = [];
+  for (const j of list.slice(0, shown)) {
+    const g = dayGroup(when(j));
+    if (!groups.length || groups[groups.length - 1][0] !== g) groups.push([g, []]);
+    groups[groups.length - 1][1].push(j);
+  }
+  const safe = (u) => (/^https?:\/\//i.test(u || '') ? u : '#');
+
+  return <main>
+    <section className="learn-section" id="jobs" ref={sectionRef} aria-labelledby="learn-title">
+      <div className="intro">
+        <h1 id="learn-title">Find your next role</h1>
+        <p>The newest internships, full-time and part-time jobs, straight from company job boards and student job lists.</p>
+        <button className="button explore" onClick={() => qRef.current?.focus()}>Search jobs</button>
+      </div>
+      <div className="features">
+        {features.map(([title, description, svg]) => <div className="feature" key={title}>
+          <span className="feature-icon">{svg}</span>
+          <strong>{title}</strong><span>{description}</span>
+        </div>)}
+      </div>
+
+      {/* The product shot: the live job search itself. */}
+      <div className="finder" role="region" aria-label="Job search">
+        <div className="finder-bar"><span /><span /><span /></div>
+        <div className="finder-body">
+          <div className="tabs" role="tablist">
+            {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
+          </div>
+          <div className="search">
+            <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={pool}
+              placeholder="Role or company, e.g. software, data, Google"
+              onChange={(q) => update({ q: q.trim() })} />
+            <SuggestInput kind="place" value={s.where} pool={pool}
+              placeholder="Locations, e.g. New York, NY, Remote"
+              onChange={(w) => update({ where: w.trim().replace(/,$/, '') })} />
+          </div>
+          <div className="when">
+            {AGES.map(([a, label]) => <button key={a} aria-pressed={s.age === a} onClick={() => update({ age: a })}>{label}</button>)}
+            <span className="count">{data ? `${list.length.toLocaleString()} jobs` : ''}</span>
+          </div>
+
+          {error ? <div className="empty">Couldn’t load jobs right now. Refresh in a minute.</div>
+            : !data ? <div className="empty">Loading the newest jobs…</div>
+            : !list.length ? <div className="empty">Nothing here yet.<br />Try a wider time range, fewer words, or another tab.</div>
+            : <div className="results">
+              {groups.map(([g, items]) => <section className="group" key={g}>
+                <h2>{g}</h2>
+                {items.map((j) => <div className="job" key={j.id}>
+                  <div className="job-main">
+                    <a className="job-title" href={safe(j.url)} target="_blank" rel="noopener noreferrer">
+                      {lastVisit > 0 && when(j) > lastVisit && <span className="dot" title="New since your last visit" />}{j.title}
+                    </a>
+                    <div className="job-meta">{j.company}{j.location ? ' · ' + j.location : ''}</div>
+                  </div>
+                  <span className="age" title={new Date(when(j) * 1000).toLocaleString()}>{ago(when(j))}</span>
+                  <a className="apply" href={safe(j.url)} target="_blank" rel="noopener noreferrer">Apply</a>
+                </div>)}
+              </section>)}
+              {list.length > shown && <button className="more" onClick={() => setShown(shown + PAGE)}>Show more</button>}
+            </div>}
+          <Elsewhere tab={s.tab} q={s.q} where={s.where} />
+        </div>
+      </div>
+    </section>
+    {data && <a className="workday" href="#jobs">{data.jobs.length.toLocaleString()} open jobs · updated {updatedText(data.generated)}</a>}
+  </main>;
+}

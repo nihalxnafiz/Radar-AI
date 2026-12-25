@@ -25,7 +25,7 @@ one-click links that run your same search on them.
 
 ## Install Radar Helper (2 minutes, Chrome / Edge / Brave)
 
-1. On the website, click **⚡ Autofill helper → Download Radar Helper**.
+1. On the website, click **Get the helper → Download Radar Helper** (top right).
 2. Unzip it.
 3. Go to `chrome://extensions`, turn on **Developer mode** (top right).
 4. Click **Load unpacked** and pick the unzipped `radar-helper` folder.
@@ -54,6 +54,14 @@ jobs.smartrecruiters.com/Visa1      -> ats = "smartrecruiters", board = "Visa1"
 
 Saving `config.toml` on GitHub updates the site within a few minutes.
 
+## The website code
+
+The site is a small React app in `app/` (built with Vite). Each part of the page is its own
+folder in `app/src/sections/` with its own `App.jsx` and `style.css`; every stylesheet is
+wrapped in `@scope (.<folder>-root)` so the sections can't affect each other. The layout is
+based on the sanalabs.com sections from 21st.dev, restyled with Radar's own name and content.
+GitHub Actions builds it on every run and publishes it together with `jobs.json`.
+
 ## Run it on your laptop (optional)
 
 Needs Python 3.11+. No packages to install.
@@ -61,7 +69,7 @@ Needs Python 3.11+. No packages to install.
 ```
 python radar.py --check                                  # can every board be reached?
 python radar.py --search "robotics" --type internship --where boston
-python radar.py --export web/jobs.json && cp extension/places.js web/   # then: python -m http.server -d web
+python radar.py --export app/public/jobs.json   # then: cd app && npm install && npm run dev
 python -m unittest discover tests
 ```
 

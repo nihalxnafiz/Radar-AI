@@ -1,6 +1,7 @@
-web/jobs.json
 site/
 __pycache__/
 *.pyc
 .DS_Store
-web/places.js
+app/node_modules/
+app/dist/
+app/public/jobs.json

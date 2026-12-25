@@ -1,0 +1,149 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Places } from '../../data.js';
+
+// Type-ahead search box. Suggestions come from the jobs in the current tab and
+// time range, so each count is exactly what you'll see after picking it.
+const STOP = /\b(intern(ship)?s?|co-?op|summer|fall|autumn|winter|spring|new grad(uate)?|20\d\d|part[- ]time|full[- ]time|contract|temporary|i{1,3}|iv|level \d|entry[- ]level|early career|university grad(uate)?|student)\b/gi;
+const CANON = { 'nyc': 'New York, NY', 'new york': 'New York, NY', 'new york city': 'New York, NY',
+  'sf': 'San Francisco, CA', 'san francisco': 'San Francisco, CA', 'la': 'Los Angeles, CA',
+  'los angeles': 'Los Angeles, CA', 'dc': 'Washington, DC', 'washington dc': 'Washington, DC' };
+
+function roleOf(title) {
+  let t = title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(/\s[-–—|:]\s|,|\//)[0];
+  t = t.replace(STOP, ' ').replace(/[^\w&+#.' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return t.length >= 3 && t.split(' ').length <= 5 ? t : '';
+}
+function tally(map, label, alt = '') {
+  const key = label.toLowerCase();
+  const e = map.get(key);
+  if (e) { e.n++; if (alt && !e.alt.includes(alt.toLowerCase())) e.alt += ' ' + alt.toLowerCase(); }
+  else map.set(key, { label, n: 1, alt: alt.toLowerCase() });
+}
+function buildItems(pool, kind) {
+  const out = new Map(), companies = new Map();
+  for (const j of pool) {
+    if (kind === 'role') {
+      const r = roleOf(j.title || ''); if (r) tally(out, r);
+      if (j.company) tally(companies, j.company.trim());
+      continue;
+    }
+    const seen = new Set();
+    for (const part of String(j.location || '').split(/;|\||\s\/\s|\n/)) {
+      if (/remote/i.test(part)) { if (!seen.has('remote')) { seen.add('remote'); tally(out, 'Remote'); } continue; }
+      for (const p of Places.parse(part)) {
+        const raw = p.label.trim();
+        const label = CANON[raw.toLowerCase()] || raw;
+        if (label.length < 3 && !p.state) continue;
+        if (seen.has(label.toLowerCase())) continue;
+        seen.add(label.toLowerCase()); tally(out, label, label === raw ? '' : raw);
+      }
+    }
+  }
+  if (kind === 'role') {
+    return [...[...out.values()].filter((x) => x.n >= 2).map((x) => ({ ...x, kind: 'Role' })),
+            ...[...companies.values()].map((x) => ({ ...x, kind: 'Company' }))];
+  }
+  // "New York" + "New York, NY" -> one entry when there's only one state for it.
+  const withState = new Map();
+  for (const x of out.values()) {
+    const m = x.label.match(/^(.+), ([A-Z]{2})$/);
+    if (m) { const c = m[1].toLowerCase(); withState.set(c, withState.has(c) ? null : x); }
+  }
+  for (const [city, x] of withState) {
+    const plain = out.get(city);
+    if (x && plain) { x.n += plain.n; x.alt = (x.alt + ' ' + plain.alt).trim(); out.delete(city); }
+  }
+  return [...out.values()].map((x) => ({ ...x, kind: '' }));
+}
+function exactCount(it, pool, kind) {
+  if (kind === 'place') {
+    const places = Places.parse(it.label);
+    return pool.reduce((n, j) => n + (Places.matches(j.location, places) ? 1 : 0), 0);
+  }
+  const words = it.label.toLowerCase().split(/\s+/).filter(Boolean);
+  return pool.reduce((n, j) => n + (words.every((w) => j._text.includes(w)) ? 1 : 0), 0);
+}
+function rank(items, typed, pool, kind, limit = 8) {
+  const t = typed.toLowerCase().trim();
+  if (!t) return [];
+  const out = [];
+  for (const it of items) {
+    const l = it.label.toLowerCase();
+    if (l === t) continue;
+    let i = l.indexOf(t);
+    if (i < 0 && it.alt && it.alt.split(' ').some((a) => a.startsWith(t))) i = 1;   // "nyc" -> New York, NY
+    if (i < 0) continue;
+    out.push([i === 0 ? 0 : /[^a-z0-9]/.test(l[i - 1] || ' ') ? 1 : 2, -it.n, it]);
+  }
+  out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  return out.slice(0, limit * 2)
+    .map(([score, , it]) => ({ ...it, score, n: exactCount(it, pool, kind) }))
+    .filter((it) => it.n > 0)
+    .sort((a, b) => a.score - b.score || b.n - a.n)
+    .slice(0, limit);
+}
+// The place being typed now (after the last comma). "New York, N" is still typing a state.
+function placeFragment(v) {
+  const parts = v.split(',');
+  const last = parts[parts.length - 1].trim();
+  const prev = Places.parse(parts.slice(0, -1).join(',')).pop();
+  if (last.length <= 2 && prev && prev.city && !prev.state && /^[a-z]{1,2}$/i.test(last)) return '';
+  return last;
+}
+function Highlight({ label, typed }) {
+  const t = typed.trim();
+  const i = t ? label.toLowerCase().indexOf(t.toLowerCase()) : -1;
+  if (i < 0) return label;
+  return <>{label.slice(0, i)}<b>{label.slice(i, i + t.length)}</b>{label.slice(i + t.length)}</>;
+}
+
+let uid = 0;
+export default function SuggestInput({ kind, value, pool, placeholder, onChange, inputRef }) {
+  const [text, setText] = useState(value);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const id = useRef('suggest-' + ++uid).current;
+  const ownRef = useRef(null);
+  const ref = inputRef || ownRef;
+  const listRef = useRef(null);
+
+  useEffect(() => { if (document.activeElement !== ref.current) setText(value); }, [value]);
+  const items = useMemo(() => buildItems(pool, kind), [pool, kind]);
+  const typed = kind === 'place' ? placeFragment(text) : text;
+  const shown = useMemo(() => (open ? rank(items, typed, pool, kind) : []), [open, items, typed, pool, kind]);
+  const visible = open && shown.length > 0;
+
+  useEffect(() => { listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active]);
+  const change = (v) => { setText(v); onChange(v); setOpen(true); setActive(-1); };
+  const choose = (it) => {
+    let v = it.label;
+    if (kind === 'place') {
+      const cut = text.lastIndexOf(',');
+      v = ((cut >= 0 ? text.slice(0, cut + 1) + ' ' : '') + it.label + ', ').replace(/^\s+/, '');
+    }
+    setText(v); onChange(v); setOpen(false); setActive(-1); ref.current?.focus();
+  };
+  const onKey = (e) => {
+    if (!visible) { if (e.key === 'ArrowDown') { setOpen(true); e.preventDefault(); } return; }
+    if (e.key === 'ArrowDown') { setActive((active + 1) % shown.length); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { setActive((active - 1 + shown.length) % shown.length); e.preventDefault(); }
+    else if (e.key === 'Enter' && active >= 0) { choose(shown[active]); e.preventDefault(); }
+    else if (e.key === 'Escape') setOpen(false);
+  };
+
+  return <div className="field">
+    <input ref={ref} type="search" value={text} placeholder={placeholder} aria-label={placeholder.split(',')[0]}
+      autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={id}
+      aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
+      onChange={(e) => change(e.target.value)} onFocus={() => setOpen(true)}
+      onBlur={() => setTimeout(() => setOpen(false), 120)} onKeyDown={onKey} />
+    <ul className="suggest" id={id} role="listbox" ref={listRef} hidden={!visible}>
+      {shown.map((it, i) => <li key={it.label + it.kind} id={`${id}-${i}`} role="option" aria-selected={i === active}
+        onMouseDown={(e) => { e.preventDefault(); choose(it); }}>
+        <span className="s-text"><Highlight label={it.label} typed={typed} /></span>
+        {it.kind && <span className="s-kind">{it.kind}</span>}
+        <span className="s-n">{it.n.toLocaleString()} job{it.n === 1 ? '' : 's'}</span>
+      </li>)}
+    </ul>
+  </div>;
+}

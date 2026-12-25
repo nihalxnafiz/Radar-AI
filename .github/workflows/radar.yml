@@ -6,7 +6,7 @@ on:
   workflow_dispatch:           # adds a "Run workflow" button for testing
   push:
     branches: [main]
-    paths: ["config.toml", "radar.py", "web/**", "extension/**"]   # update right away when you edit settings
+    paths: ["config.toml", "radar.py", "app/**", "extension/**"]   # update right away when you edit settings
 
 permissions:
   contents: write              # lets the job save state/seen.json back to the repo
@@ -28,8 +28,20 @@ jobs:
         with:
           python-version: "3.12"
 
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
       - name: Run tests
         run: python -m unittest discover tests
+
+      - name: Build the website
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
 
       - name: Check job boards and build the website
         env:
@@ -39,7 +51,7 @@ jobs:
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
         run: |
           mkdir -p site
-          cp web/index.html site/index.html
+          cp -r app/dist/. site/
           cp extension/places.js site/places.js
           cp -r extension "$RUNNER_TEMP/radar-helper"
           (cd "$RUNNER_TEMP" && zip -qr "$GITHUB_WORKSPACE/site/radar-helper.zip" radar-helper)
