@@ -25,6 +25,26 @@
     ["city", (l) => /\blocation\b|\bcity\b|where .*(based|located|live)|current address/.test(l) && !/e-?mail|relocat|willing|prefer/.test(l)],
   ];
 
+  // Privacy: your info only goes into the page you're on, or a frame from a known
+  // application system. Ads, chat widgets and other sites' frames get nothing.
+  const ATS = ["greenhouse.io", "lever.co", "ashbyhq.com", "smartrecruiters.com", "myworkdayjobs.com",
+    "myworkdaysite.com", "icims.com", "jobvite.com", "bamboohr.com", "workable.com", "recruitee.com",
+    "breezy.hr", "taleo.net", "successfactors.com", "rippling.com", "jazzhr.com", "applytojob.com"];
+  const onSite = (host, d) => host === d || host.endsWith("." + d);
+  // "jobs.acme.co.uk" -> "acme.co.uk", "careers.acme.com" -> "acme.com"
+  function site(host) {
+    const p = host.split(".");
+    const n = p.length > 2 && /^(co|com|ac|org|net|gov|edu)$/.test(p[p.length - 2]) ? 3 : 2;
+    return p.slice(-n).join(".");
+  }
+  function eligible() {
+    if (window.top === window) return true;
+    const host = location.hostname;
+    if (ATS.some((d) => onSite(host, d))) return true;
+    const top = location.ancestorOrigins && location.ancestorOrigins[location.ancestorOrigins.length - 1];
+    try { return !!top && site(new URL(top).hostname) === site(host); } catch (e) { return false; }
+  }
+
   const text = (n) => (n && n.textContent ? n.textContent : "").trim();
 
   function labelOf(el) {
@@ -50,10 +70,17 @@
     return [found, ...hints].filter(Boolean).join(" | ").toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
   }
 
+  // A field you can actually see: normal size, on the page, not hidden by its parents.
+  // (Tiny or off-screen fields are a known trick for collecting extra info.)
   function visible(el) {
     const r = el.getBoundingClientRect();
     const cs = getComputedStyle(el);
-    return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.opacity !== "0";
+    if (r.width < 8 || r.height < 8 || cs.visibility === "hidden" || parseFloat(cs.opacity) < 0.1) return false;
+    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const pageW = Math.max(document.documentElement.scrollWidth, innerWidth);
+    const pageH = Math.max(document.documentElement.scrollHeight, innerHeight);
+    const left = r.left + scrollX, top = r.top + scrollY;
+    return left + r.width > 0 && top + r.height > 0 && left < pageW && top < pageH;
   }
 
   // Search-as-you-type dropdowns (school pickers, etc.) need you to pick an option,
@@ -161,4 +188,5 @@
     return { filled, resume, frame: location.hostname };
   };
   window.__radarToast = toast;
+  window.__radarEligible = eligible;
 })();

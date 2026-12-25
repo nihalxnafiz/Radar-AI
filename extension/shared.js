@@ -7,20 +7,31 @@ export async function fillTab(tabId) {
   if (!profile || !(profile.firstName || profile.email)) {
     return { ok: false, message: "Add your info first (My info tab)." };
   }
-  const target = { tabId, allFrames: true };
   try {
-    await chrome.scripting.executeScript({ target, files: ["fill.js"] });
-    const results = await chrome.scripting.executeScript({
-      target, func: (p) => (window.__radarFill ? window.__radarFill(p) : null), args: [profile],
+    // Load the filler everywhere, then send your info ONLY to the frames that qualify:
+    // the page itself, same-site frames, and known application systems.
+    await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["fill.js"] });
+    const checks = await chrome.scripting.executeScript({
+      target: { tabId, allFrames: true }, func: () => (window.__radarEligible ? window.__radarEligible() : false),
     });
+    const frameIds = checks.filter((c) => c.result === true).map((c) => c.frameId);
+    const results = frameIds.length ? await chrome.scripting.executeScript({
+      target: { tabId, frameIds }, func: (p) => (window.__radarFill ? window.__radarFill(p) : null), args: [profile],
+    }) : [];
     let fields = 0, resume = false;
+    const elsewhere = new Set();
     for (const r of results) {
       if (!r.result) continue;
       fields += r.result.filled.length;
       resume = resume || r.result.resume;
+      if (r.frameId !== 0 && (r.result.filled.length || r.result.resume)) elsewhere.add(r.result.frame);
     }
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    const topHost = tab && tab.url ? new URL(tab.url).hostname : "";
+    elsewhere.delete(topHost);
+    const via = elsewhere.size ? ` Some went to the application form from ${[...elsewhere].join(", ")}.` : "";
     const message = fields || resume
-      ? `Filled ${fields} field${fields === 1 ? "" : "s"}${resume ? " and attached your resume" : ""} (outlined in green). Check them, answer the rest, then submit yourself.`
+      ? `Filled ${fields} field${fields === 1 ? "" : "s"}${resume ? " and attached your resume" : ""} (outlined in green).${via} Check them, answer the rest, then submit yourself.`
       : "No basic fields found here. Open the application form (click Apply on the job page) and try again.";
     await chrome.scripting.executeScript({
       target: { tabId }, func: (m) => window.__radarToast && window.__radarToast(m), args: [message],
