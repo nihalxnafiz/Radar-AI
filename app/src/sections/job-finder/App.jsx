@@ -134,10 +134,10 @@ export default function App() {
             {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
           </div>
           <div className="search">
-            <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool}
+            <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool} vocab={jobs}
               placeholder="Job title or keyword, e.g. software engineer, data"
               onChange={(q) => update({ q: q.trim() })} />
-            <SuggestInput kind="place" value={s.where} pool={placePool}
+            <SuggestInput kind="place" value={s.where} pool={placePool} vocab={jobs}
               placeholder="Location, e.g. London, United Kingdom or New York, NY"
               onChange={(w) => update({ where: w.trim().replace(/,$/, '').trim() })} />
           </div>

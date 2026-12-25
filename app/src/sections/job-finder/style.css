@@ -93,6 +93,7 @@ button.button{border:0;font-family:inherit}
 .finder-body{padding:18px 16px 22px}
 .tabs{display:flex}.tabs button{flex:1;padding-inline:4px;font-size:14px;white-space:nowrap}
 .search{grid-template-columns:1fr}
+.suggest{position:static;margin-top:6px;max-height:260px}
 .job{flex-wrap:wrap;gap:4px 12px}
 .job-main{flex-basis:100%}
 .job-meta{white-space:normal}

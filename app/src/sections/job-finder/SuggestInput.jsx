@@ -10,7 +10,7 @@ const CANON = { 'new york city, ny': 'New York, NY', 'nyc': 'New York, NY', 'new
 
 function roleOf(title) {
   let t = title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(/\s[-–—|:\/]\s|,/)[0];
-  t = t.replace(STOP, ' ').replace(/[^\w&+#.' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(STOP, ' ').replace(/[^\w&+#.' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/(\s+\d+)+$/, '');
   return t.length >= 3 && t.split(' ').length <= 5 ? t : '';
 }
 function tally(map, label, alt = '') {
@@ -19,7 +19,7 @@ function tally(map, label, alt = '') {
   if (e) { e.n++; if (alt && !e.alt.includes(alt.toLowerCase())) e.alt += ' ' + alt.toLowerCase(); }
   else map.set(key, { label, n: 1, alt: alt.toLowerCase() });
 }
-function buildItems(pool, kind) {
+function buildItems(pool, kind, minRole = 2) {
   const out = new Map(), companies = new Map();
   for (const j of pool) {
     if (kind === 'role') {
@@ -43,7 +43,7 @@ function buildItems(pool, kind) {
     }
   }
   if (kind === 'role') {
-    return [...[...out.values()].filter((x) => x.n >= 2).map((x) => ({ ...x, kind: 'Role' })),
+    return [...[...out.values()].filter((x) => x.n >= minRole).map((x) => ({ ...x, kind: 'Role' })),
             ...[...companies.values()].map((x) => ({ ...x, kind: 'Company' }))];
   }
   // "New York" + "New York, NY" (or "London" + "London, United Kingdom") -> one entry
@@ -86,9 +86,12 @@ function score(label, alt, t, tw) {
 function rank(items, typed, pool, kind, limit = 8) {
   const t = typed.toLowerCase().trim().replace(/\s+/g, ' ');
   if (!t) {
-    // Nothing typed yet: show the most common choices so the list opens right away.
-    return items.filter((it) => kind === 'place' || it.kind === 'Role')
-      .sort((a, b) => b.n - a.n).slice(0, 6)
+    // Nothing typed yet: the most common choices among the jobs that fit your filters.
+    // Ties (common with narrow filters) go to the titles that are most common overall.
+    const overall = new Map(items.map((it) => [it.label.toLowerCase(), it.n]));
+    const pop = (it) => overall.get(it.label.toLowerCase()) || 0;
+    return buildItems(pool, kind, 1).filter((it) => kind === 'place' || it.kind === 'Role')
+      .sort((a, b) => b.n - a.n || pop(b) - pop(a)).slice(0, 6)
       .map((it) => ({ ...it, score: 1, n: exactCount(it, pool, kind) }))
       .filter((it) => it.n > 0).sort((a, b) => b.n - a.n);
   }
@@ -99,11 +102,14 @@ function rank(items, typed, pool, kind, limit = 8) {
     if (sc >= 0) out.push([sc, -it.n, it]);
   }
   out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const list = out.slice(0, limit * 3)
-    .map(([sc, , it]) => ({ ...it, score: sc, n: exactCount(it, pool, kind) }))
-    .filter((it) => it.n > 0)
-    .sort((a, b) => a.score - b.score || b.n - a.n)
-    .slice(0, limit);
+  // Walk down the candidates until enough of them have jobs under the current filters.
+  const found = [];
+  for (let k = 0; k < out.length && k < 300 && found.length < limit * 2; k++) {
+    const [sc, , it] = out[k];
+    const n = exactCount(it, pool, kind);
+    if (n > 0) found.push({ ...it, score: sc, n });
+  }
+  const list = found.sort((a, b) => a.score - b.score || b.n - a.n).slice(0, limit);
   // Always offer to search exactly what was typed (roles), or when nothing else matched.
   const hasExact = list.some((it) => it.label.toLowerCase() === t);
   const strong = list.some((it) => it.score <= 1);
@@ -140,7 +146,7 @@ function Highlight({ label, typed }) {
 }
 
 let uid = 0;
-export default function SuggestInput({ kind, value, pool, placeholder, onChange, inputRef }) {
+export default function SuggestInput({ kind, value, pool, vocab, placeholder, onChange, inputRef }) {
   const [text, setText] = useState(value);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -150,20 +156,24 @@ export default function SuggestInput({ kind, value, pool, placeholder, onChange,
   const listRef = useRef(null);
 
   useEffect(() => { if (document.activeElement !== ref.current) setText(value); }, [value]);
-  // Only build the list while the box is open (keeps typing in the other box fast).
-  const items = useMemo(() => (open ? buildItems(pool, kind) : []), [open, pool, kind]);
+  // Names come from ALL jobs (so a narrow filter still has plenty of titles to suggest);
+  // counts come from the jobs that fit your current filters. Built once, when first opened.
+  const source = vocab || pool;
+  const [items, setItems] = useState(null);
+  useEffect(() => { setItems(null); }, [source, kind]);
+  useEffect(() => { if (open && !items) setItems(buildItems(source, kind)); }, [open, items, source, kind]);
   const { shown, typed, start } = useMemo(() => {
     if (!open) return { shown: [], typed: '', start: 0 };
     const frags = kind === 'place' ? placeFragments(text) : [{ q: text, start: 0 }];
     let best = null;
     for (const f of frags) {
-      const list = rank(items, f.q, pool, kind);
+      const list = rank(items || [], f.q, pool, kind);
       if (real(list)) return { shown: list, typed: f.q, start: f.start };
       if (!best) best = { shown: list, typed: f.q, start: f.start };
     }
     // Nothing real matched: fall back to the last piece alone (its "Search"/hint row).
     const f = frags[frags.length - 1];
-    return frags.length > 1 ? { shown: rank(items, f.q, pool, kind), typed: f.q, start: f.start } : best;
+    return frags.length > 1 ? { shown: rank(items || [], f.q, pool, kind), typed: f.q, start: f.start } : best;
   }, [open, items, text, pool, kind]);
   const visible = open && shown.length > 0;
 
