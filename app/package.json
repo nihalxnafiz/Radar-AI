@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
+    "places": "node scripts/world-places.mjs",
+    "predev": "node scripts/world-places.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/world-places.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },
@@ -15,6 +18,8 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "4.3.4",
+    "all-the-cities": "^3.1.0",
+    "countries-list": "^3.4.1",
     "vite": "5.4.11"
   }
 }

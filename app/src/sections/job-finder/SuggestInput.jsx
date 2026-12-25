@@ -1,20 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Places } from '../../data.js';
 
+// Every country and every city/town with 15,000+ people (GeoNames), loaded the first
+// time someone opens the location box.
+let worldPromise = null;
+function loadWorld() {
+  if (!worldPromise) {
+    worldPromise = fetch('world-places.json').then((r) => r.json())
+      .then((d) => [...d.countries, ...d.cities]).catch(() => []);
+  }
+  return worldPromise;
+}
+
 // Type-ahead search box. Suggestions come from the jobs in the current tab and
 // time range, so each count is exactly what you'll see after picking it.
-const STOP = /\b(intern(ship)?s?|co-?op|summer|fall|autumn|winter|spring|new grad(uate)?|20\d\d|part[- ]time|full[- ]time|contract|temporary|i{1,3}|iv|level \d|entry[- ]level|early career|university grad(uate)?|student)\b/gi;
+const STOP = /\b(intern(ship)?s?|co-?op|summer|fall|autumn|winter|spring|new grad(uate)?|20\d\d|part[- ]time|full[- ]time|contract|temporary|i{1,3}|iv|level \d|entry[- ]level|early career|university grad(uate)?|student|sy|ay)\b/gi;
 const CANON = { 'new york city, ny': 'New York, NY', 'nyc': 'New York, NY', 'new york': 'New York, NY', 'new york city': 'New York, NY',
   'sf': 'San Francisco, CA', 'san francisco': 'San Francisco, CA', 'la': 'Los Angeles, CA',
   'los angeles': 'Los Angeles, CA', 'dc': 'Washington, DC', 'washington dc': 'Washington, DC' };
 
 function roleOf(title) {
   let t = title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(/\s[-–—|:\/]\s|,/)[0];
-  t = t.replace(STOP, ' ').replace(/[^\w&+#.' ]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/(\s+\d+)+$/, '');
+  t = t.replace(STOP, ' ').replace(/[^\p{L}\p{N}&+#.' ]+/gu, ' ').replace(/\s+/g, ' ').trim().replace(/(\s+\d+)+$/, '');
   return t.length >= 3 && t.split(' ').length <= 5 ? t : '';
 }
 function tally(map, label, alt = '') {
-  const key = label.toLowerCase();
+  const key = label.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();   // "Sao Paulo" = "São Paulo"
   const e = map.get(key);
   if (e) { e.n++; if (alt && !e.alt.includes(alt.toLowerCase())) e.alt += ' ' + alt.toLowerCase(); }
   else map.set(key, { label, n: 1, alt: alt.toLowerCase() });
@@ -51,9 +62,9 @@ function buildItems(pool, kind, minRole = 2) {
   const withState = new Map();
   for (const x of out.values()) {
     const m = x.label.match(/^(.+?), (.+)$/);
-    if (m) { const c = m[1].toLowerCase(); withState.set(c, withState.has(c) ? null : x); }
+    if (m) { const c = norm(m[1]); withState.set(c, withState.has(c) ? null : x); }
   }
-  const qualified = new Set([...out.values()].map((x) => (x.label.match(/^(.+?), /) || [])[1]?.toLowerCase()).filter(Boolean));
+  const qualified = new Set([...out.values()].map((x) => (x.label.match(/^(.+?), /) || [])[1]).filter(Boolean).map(norm));
   for (const [city, x] of withState) {
     const plain = out.get(city);
     if (x && plain) { x.n += plain.n; x.alt = (x.alt + ' ' + plain.alt).trim(); out.delete(city); }
@@ -70,9 +81,11 @@ function exactCount(it, pool, kind) {
   const words = it.label.toLowerCase().split(/\s+/).filter(Boolean);
   return pool.reduce((n, j) => n + (words.every((w) => j._text.includes(w)) ? 1 : 0), 0);
 }
-const words = (x) => x.toLowerCase().split(/[^a-z0-9+#.]+/).filter(Boolean);
+// Lowercase and drop accents, so "sao paulo" finds "São Paulo".
+const norm = (x) => x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const words = (x) => norm(x).split(/[^\p{L}\p{N}+#.]+/u).filter(Boolean);
 function score(label, alt, t, tw) {
-  const l = label.toLowerCase();
+  const l = norm(label);
   if (l === t) return 0;                                   // exactly what you typed
   if (l.startsWith(t)) return 1;
   const i = l.indexOf(t);
@@ -83,8 +96,8 @@ function score(label, alt, t, tw) {
   if (i > 0) return 4;
   return -1;
 }
-function rank(items, typed, pool, kind, limit = 8) {
-  const t = typed.toLowerCase().trim().replace(/\s+/g, ' ');
+function rank(items, typed, pool, kind, limit = 8, world = null) {
+  const t = norm(typed).trim().replace(/\s+/g, ' ');
   if (!t) {
     // Nothing typed yet: the most common choices among the jobs that fit your filters.
     // Ties (common with narrow filters) go to the titles that are most common overall.
@@ -99,7 +112,7 @@ function rank(items, typed, pool, kind, limit = 8) {
   const out = [];
   for (const it of items) {
     const sc = score(it.label, it.alt, t, tw);
-    if (sc >= 0) out.push([sc, -it.n, it]);
+    if (sc >= 0 && !(kind === 'place' && sc === 4)) out.push([sc, -it.n, it]);   // places: no mid-word matches
   }
   out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   // Walk down the candidates until enough of them have jobs under the current filters.
@@ -109,9 +122,28 @@ function rank(items, typed, pool, kind, limit = 8) {
     const n = exactCount(it, pool, kind);
     if (n > 0) found.push({ ...it, score: sc, n });
   }
-  const list = found.sort((a, b) => a.score - b.score || b.n - a.n).slice(0, limit);
+  let list = found.sort((a, b) => a.score - b.score || b.n - a.n).slice(0, limit);
+  // Places anywhere in the world, even with no jobs yet (biggest first).
+  if (world && list.length < limit) {
+    const have = new Set(items.map((it) => it.label.toLowerCase()));
+    const extra = [];
+    for (const label of world) {
+      if (extra.length >= 12) break;
+      const l = label.toLowerCase();
+      if (have.has(l)) continue;
+      const sc = score(label, '', t, tw);
+      if (sc >= 0 && sc <= 2) extra.push({ label, kind: '', alt: '', score: sc });
+    }
+    const withJobs = [], none = [];
+    for (const it of extra) {
+      const n = exactCount(it, pool, kind);
+      (n > 0 ? withJobs : none).push({ ...it, n, zero: n === 0 });
+    }
+    list = [...list, ...withJobs].sort((a, b) => a.score - b.score || b.n - a.n).slice(0, limit);
+    list = [...list, ...none.sort((a, b) => a.score - b.score).slice(0, Math.max(0, Math.min(3, limit - list.length)))];
+  }
   // Always offer to search exactly what was typed (roles), or when nothing else matched.
-  const hasExact = list.some((it) => it.label.toLowerCase() === t);
+  const hasExact = list.some((it) => norm(it.label) === t);
   const strong = list.some((it) => it.score <= 1);
   if (!hasExact && ((kind === 'role' && !strong) || !list.length)) {
     const free = { label: typed.trim(), kind: 'Search', alt: '', free: true };
@@ -140,7 +172,7 @@ function placeFragments(v) {
 const real = (list) => list.some((it) => !it.free && !it.empty);
 function Highlight({ label, typed }) {
   const t = typed.trim();
-  const i = t ? label.toLowerCase().indexOf(t.toLowerCase()) : -1;
+  const i = t ? norm(label).indexOf(norm(t)) : -1;
   if (i < 0) return label;
   return <>{label.slice(0, i)}<b>{label.slice(i, i + t.length)}</b>{label.slice(i + t.length)}</>;
 }
@@ -160,6 +192,8 @@ export default function SuggestInput({ kind, value, pool, vocab, placeholder, on
   // counts come from the jobs that fit your current filters. Built once, when first opened.
   const source = vocab || pool;
   const [items, setItems] = useState(null);
+  const [world, setWorld] = useState(null);
+  useEffect(() => { if (open && kind === 'place' && !world) loadWorld().then(setWorld); }, [open, kind, world]);
   useEffect(() => { setItems(null); }, [source, kind]);
   useEffect(() => { if (open && !items) setItems(buildItems(source, kind)); }, [open, items, source, kind]);
   const { shown, typed, start } = useMemo(() => {
@@ -167,14 +201,14 @@ export default function SuggestInput({ kind, value, pool, vocab, placeholder, on
     const frags = kind === 'place' ? placeFragments(text) : [{ q: text, start: 0 }];
     let best = null;
     for (const f of frags) {
-      const list = rank(items || [], f.q, pool, kind);
+      const list = rank(items || [], f.q, pool, kind, 8, world);
       if (real(list)) return { shown: list, typed: f.q, start: f.start };
       if (!best) best = { shown: list, typed: f.q, start: f.start };
     }
     // Nothing real matched: fall back to the last piece alone (its "Search"/hint row).
     const f = frags[frags.length - 1];
-    return frags.length > 1 ? { shown: rank(items || [], f.q, pool, kind), typed: f.q, start: f.start } : best;
-  }, [open, items, text, pool, kind]);
+    return frags.length > 1 ? { shown: rank(items || [], f.q, pool, kind, 8, world), typed: f.q, start: f.start } : best;
+  }, [open, items, text, pool, kind, world]);
   const visible = open && shown.length > 0;
 
   useEffect(() => { listRef.current?.children[active]?.scrollIntoView({ block: 'nearest' }); }, [active]);
@@ -205,7 +239,7 @@ export default function SuggestInput({ kind, value, pool, vocab, placeholder, on
         <span className="s-text">{it.empty ? <>No jobs for “{it.label}” with these filters. Try <b>Anytime</b>, another tab, or fewer words.</>
           : it.free ? <>Search “<b>{it.label}</b>”</> : <Highlight label={it.label} typed={typed} />}</span>
         {it.kind && <span className="s-kind">{it.kind}</span>}
-        {!it.empty && <span className="s-n">{it.n.toLocaleString()} job{it.n === 1 ? '' : 's'}</span>}
+        {!it.empty && <span className="s-n">{it.zero ? 'no jobs yet' : `${it.n.toLocaleString()} job${it.n === 1 ? '' : 's'}`}</span>}
       </li>)}
     </ul>
   </div>;

@@ -28,6 +28,7 @@ import time
 import tomllib
 import urllib.error
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -385,11 +386,17 @@ NET_ERRORS = (urllib.error.URLError, ValueError, KeyError, TimeoutError, OSError
 
 def collect(cfg: dict) -> tuple[list[Job], list[str]]:
     jobs, errors = [], []
-    for c in cfg.get("companies", []):
+    # Company boards are fetched 8 at a time (there are dozens); results keep config order.
+    def one(c):
         try:
-            jobs += fetch_company(c)
+            return fetch_company(c), None
         except NET_ERRORS as e:
-            errors.append(f"{c.get('name', c.get('board'))} ({c.get('ats')}): {e}")
+            return [], f"{c.get('name', c.get('board'))} ({c.get('ats')}): {e}"
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for found, err in pool.map(one, cfg.get("companies", [])):
+            jobs += found
+            if err:
+                errors.append(err)
     for s in cfg.get("lists", []):
         try:
             jobs += fetch_list(s)

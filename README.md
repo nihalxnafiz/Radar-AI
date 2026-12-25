@@ -1,6 +1,6 @@
 # Radar
 
-**The newest internships and jobs, first — plus a helper that fills in the boring parts of applications.**
+**The newest jobs in every field and every city, first — plus a helper that fills in the boring parts of applications.**
 
 - **Website:** https://nihalxnafiz.github.io/Radar-AI/ — one simple list, newest at the top,
   grouped into Today / Yesterday / This week. Tabs for Internships, Full-time and Part-time,

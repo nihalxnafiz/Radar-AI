@@ -44,6 +44,6 @@ export default function App(){
         <a className="mobile-item" href="#helper" onClick={close}>Radar Helper</a><a className="mobile-item" href="#install" onClick={close}>Install the helper</a><a className="mobile-item" href={REPO} target="_blank" rel="noreferrer">GitHub</a>
       </nav>
     </header>
-    <section className="hero" id="top"><div className="hero-inner"><h1>Newest jobs, first.</h1><p>Internships and jobs from company boards and student job lists, checked every 15 minutes.</p></div></section>
+    <section className="hero" id="top"><div className="hero-inner"><h1>Newest jobs, first.</h1><p>Jobs in every field and every city, from healthcare and hospitality to teaching and tech. Checked every 15 minutes.</p></div></section>
   </main>
 }

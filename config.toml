@@ -101,6 +101,276 @@ board = "palantir"
 #  Slower than watching a company directly, but covers far more.
 # ================================================================
 
+
+# ================================================================
+#  Employers outside tech, so Radar has jobs for everyone.
+#  (All checked with `python radar.py --check`.)
+# ================================================================
+
+# ---- Retail, food and delivery
+[[companies]]
+name = "Gopuff"
+ats = "lever"
+board = "gopuff"
+
+[[companies]]
+name = "sweetgreen"
+ats = "greenhouse"
+board = "sweetgreen"
+
+[[companies]]
+name = "Everlane"
+ats = "greenhouse"
+board = "everlane"
+
+[[companies]]
+name = "Quince"
+ats = "greenhouse"
+board = "quince"
+
+[[companies]]
+name = "Rent the Runway"
+ats = "greenhouse"
+board = "renttherunway"
+
+[[companies]]
+name = "Glossier"
+ats = "greenhouse"
+board = "glossier"
+
+[[companies]]
+name = "Harry's"
+ats = "greenhouse"
+board = "harrys"
+
+[[companies]]
+name = "Peloton"
+ats = "greenhouse"
+board = "peloton"
+
+
+# ---- Hotels, food service, facilities and fitness (worldwide)
+[[companies]]
+name = "Accor"
+ats = "smartrecruiters"
+board = "Accor"
+max_jobs = 300
+
+[[companies]]
+name = "Accor"
+ats = "smartrecruiters"
+board = "AccorHotel"
+max_jobs = 300
+
+[[companies]]
+name = "Aramark"
+ats = "smartrecruiters"
+board = "Aramark"
+max_jobs = 300
+
+[[companies]]
+name = "Sodexo"
+ats = "smartrecruiters"
+board = "Sodexo"
+max_jobs = 300
+
+[[companies]]
+name = "Securitas"
+ats = "smartrecruiters"
+board = "Securitas"
+max_jobs = 300
+
+[[companies]]
+name = "Equinox"
+ats = "smartrecruiters"
+board = "Equinox"
+max_jobs = 300
+
+
+# ---- Healthcare
+[[companies]]
+name = "One Medical"
+ats = "greenhouse"
+board = "onemedical"
+
+[[companies]]
+name = "Oscar Health"
+ats = "greenhouse"
+board = "oscar"
+
+[[companies]]
+name = "Natera"
+ats = "greenhouse"
+board = "natera"
+
+[[companies]]
+name = "Veracyte"
+ats = "greenhouse"
+board = "veracyte"
+
+[[companies]]
+name = "Talkspace"
+ats = "greenhouse"
+board = "talkspace"
+
+[[companies]]
+name = "Honor (home care)"
+ats = "greenhouse"
+board = "honor"
+
+[[companies]]
+name = "Parsley Health"
+ats = "greenhouse"
+board = "parsleyhealth"
+
+[[companies]]
+name = "Mindful Care"
+ats = "lever"
+board = "mindful"
+
+[[companies]]
+name = "Headway"
+ats = "ashby"
+board = "headway"
+
+
+# ---- Education
+[[companies]]
+name = "Achievement First"
+ats = "greenhouse"
+board = "achievementfirst"
+
+[[companies]]
+name = "Primer"
+ats = "ashby"
+board = "primer"
+
+[[companies]]
+name = "Duolingo"
+ats = "greenhouse"
+board = "duolingo"
+
+
+# ---- Media and journalism
+[[companies]]
+name = "Hearst"
+ats = "greenhouse"
+board = "hearst"
+
+[[companies]]
+name = "Vox Media"
+ats = "greenhouse"
+board = "voxmedia"
+
+[[companies]]
+name = "BuzzFeed"
+ats = "greenhouse"
+board = "buzzfeed"
+
+
+# ---- Nonprofits
+[[companies]]
+name = "ACLU"
+ats = "greenhouse"
+board = "aclu"
+
+[[companies]]
+name = "Wikimedia"
+ats = "greenhouse"
+board = "wikimedia"
+
+[[companies]]
+name = "Mozilla"
+ats = "greenhouse"
+board = "mozilla"
+
+[[companies]]
+name = "Sierra Club"
+ats = "lever"
+board = "sierraclub"
+
+[[companies]]
+name = "charity: water"
+ats = "lever"
+board = "charitywater"
+
+
+# ---- Travel, transport and services
+[[companies]]
+name = "Airbnb"
+ats = "greenhouse"
+board = "airbnb"
+
+[[companies]]
+name = "Lyft"
+ats = "greenhouse"
+board = "lyft"
+
+[[companies]]
+name = "Taskrabbit"
+ats = "greenhouse"
+board = "taskrabbit"
+
+[[companies]]
+name = "SeatGeek"
+ats = "greenhouse"
+board = "seatgeek"
+
+
+# ---- Manufacturing and global employers
+[[companies]]
+name = "Lucid Motors"
+ats = "greenhouse"
+board = "lucidmotors"
+
+[[companies]]
+name = "Relativity Space"
+ats = "greenhouse"
+board = "relativity"
+
+[[companies]]
+name = "Bosch"
+ats = "smartrecruiters"
+board = "BoschGroup"
+max_jobs = 300
+
+[[companies]]
+name = "Continental"
+ats = "smartrecruiters"
+board = "Continental"
+max_jobs = 300
+
+[[companies]]
+name = "Western Digital"
+ats = "smartrecruiters"
+board = "WesternDigital"
+max_jobs = 300
+
+[[companies]]
+name = "Experian"
+ats = "smartrecruiters"
+board = "Experian"
+max_jobs = 300
+
+[[companies]]
+name = "Wise"
+ats = "smartrecruiters"
+board = "Wise"
+max_jobs = 300
+
+[[companies]]
+name = "Ubisoft"
+ats = "smartrecruiters"
+board = "Ubisoft2"
+max_jobs = 300
+
+[[companies]]
+name = "Canva"
+ats = "smartrecruiters"
+board = "Canva"
+max_jobs = 300
+
+
 [[lists]]
 name = "Simplify Summer 2027"
 url = "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json"

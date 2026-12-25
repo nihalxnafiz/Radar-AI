@@ -10,7 +10,7 @@ const icon = (d) => <svg width="20" height="20" viewBox="0 0 20 20" fill="none" 
 const features = [
   ['Fresh', 'Checked every 15 minutes', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M10 5.5V10l3 2"/></>)],
   ['Simple', 'Newest first, nothing else', icon(<><path d="M4 6h12M4 10h12M4 14h7"/></>)],
-  ['Everywhere', 'Same search on LinkedIn, Handshake, Indeed', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c2 2.2 2.9 4.6 2.9 7.25S12 15.05 10 17.25C8 15.05 7.1 12.65 7.1 10S8 4.95 10 2.75z"/></>)],
+  ['Everywhere', 'Any city or country, plus LinkedIn and Indeed', icon(<><circle cx="10" cy="10" r="7.25"/><path d="M2.75 10h14.5M10 2.75c2 2.2 2.9 4.6 2.9 7.25S12 15.05 10 17.25C8 15.05 7.1 12.65 7.1 10S8 4.95 10 2.75z"/></>)],
   ['Faster', 'Radar Helper fills the basics for you', icon(<><path d="M11 2.75 4.5 11h5l-1 6.25L15.5 9h-5l.5-6.25z"/></>)],
 ];
 
@@ -116,7 +116,7 @@ export default function App() {
     <section className="learn-section" id="jobs" ref={sectionRef} aria-labelledby="learn-title">
       <div className="intro">
         <h1 id="learn-title">Find your next role</h1>
-        <p>The newest internships, full-time and part-time jobs, straight from company job boards and student job lists.</p>
+        <p>The newest full-time, part-time and internship jobs, straight from employers’ own job pages, anywhere in the world.</p>
         <button className="button explore" onClick={() => qRef.current?.focus()}>Search jobs</button>
       </div>
       <div className="features">
@@ -135,7 +135,7 @@ export default function App() {
           </div>
           <div className="search">
             <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool} vocab={jobs}
-              placeholder="Job title or keyword, e.g. software engineer, data"
+              placeholder="Job title or keyword, e.g. nurse, chef, teacher, engineer"
               onChange={(q) => update({ q: q.trim() })} />
             <SuggestInput kind="place" value={s.where} pool={placePool} vocab={jobs}
               placeholder="Location, e.g. London, United Kingdom or New York, NY"
@@ -148,7 +148,7 @@ export default function App() {
 
           {error ? <div className="empty">Couldn’t load jobs right now. Refresh in a minute.</div>
             : !data ? <div className="empty">Loading the newest jobs…</div>
-            : !list.length ? <div className="empty">Nothing here yet.<br />Try a wider time range, fewer words, or another tab.</div>
+            : !list.length ? <div className="empty">{s.where ? <>No jobs in {s.where} on Radar yet.<br />Try <b>Anytime</b>, another tab, or the same search on LinkedIn or Indeed below.</> : <>Nothing here yet.<br />Try a wider time range, fewer words, or another tab.</>}</div>
             : <div className="results">
               {groups.map(([g, items]) => <section className="group" key={g}>
                 <h2>{g}</h2>

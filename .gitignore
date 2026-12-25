@@ -5,3 +5,4 @@ __pycache__/
 app/node_modules/
 app/dist/
 app/public/jobs.json
+app/public/world-places.json
