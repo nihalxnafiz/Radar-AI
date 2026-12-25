@@ -8,10 +8,10 @@ on:
     branches: [main]
     paths: ["config.toml", "radar.py", "app/**", "extension/**"]   # update right away when you edit settings
 
-permissions:
-  contents: write              # lets the job save state/seen.json back to the repo
-  pages: write                 # publish the search website
-  id-token: write              # required by GitHub Pages
+# Security: nothing gets access by default; each job asks only for what it needs.
+# Third-party actions are pinned to exact commits (the comment shows the version),
+# so a hijacked action release can't change what runs here.
+permissions: {}
 
 concurrency:
   group: job-radar
@@ -21,14 +21,18 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: write          # only used by the last step, to save the radar-state branch
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09   # v5.1.0
+        with:
+          persist-credentials: false   # the write token is NOT left on disk for later steps
 
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1   # v6.3.0
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444   # v5.0.0
         with:
           node-version: "22"
           cache: npm
@@ -43,7 +47,7 @@ jobs:
           BASE_PATH: /Radar-AI          # the site lives at nihalxnafiz.github.io/Radar-AI
           NEXT_TELEMETRY_DISABLED: 1
         run: |
-          npm ci --no-audit --no-fund
+          npm ci --no-audit --no-fund --ignore-scripts   # packages may not run install scripts
           npm run build
 
       # The radar's memory (which jobs it has seen, and when each first appeared) lives on
@@ -78,24 +82,30 @@ jobs:
       # GitHub from pausing the 15-minute schedule.
       - name: Save what has been seen
         run: |
-          # seen.json: when each job was first seen. cache.json: last results of hourly boards (Workday).
+          # seen.json: when each job was first seen. cache.json: last results of slow sources (Adzuna).
           tree=$(for f in seen.json cache.json; do
             [ -f "state/$f" ] && printf '100644 blob %s\t%s\n' "$(git hash-object -w "state/$f")" "$f"
           done | git mktree)
           commit=$(git -c user.name="job-radar-bot" -c user.email="job-radar-bot@users.noreply.github.com" \
             commit-tree "$tree" -m "radar: seen jobs as of $(date -u +%Y-%m-%dT%H:%MZ)")
-          git push -q -f origin "$commit:refs/heads/radar-state"
+          # The token is handed to this one command only.
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "$commit:refs/heads/radar-state"
+        env:
+          GH_TOKEN: ${{ github.token }}
 
-      - uses: actions/upload-pages-artifact@v4
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b   # v4.0.0
         with:
           path: site
 
   website:
     needs: check
     runs-on: ubuntu-latest
+    permissions:
+      pages: write             # publish the website
+      id-token: write          # proves to GitHub Pages that this workflow is the one publishing
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - id: deploy
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5.0.1

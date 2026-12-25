@@ -371,62 +371,6 @@ board = "Canva"
 max_jobs = 300
 
 
-# --- Big employers on Workday ------------------------------------------------
-# url = the employer's Workday careers page. Workday limits how often it can be
-# asked, so these are re-read hourly (every_minutes) and capped at the newest
-# max_jobs postings. To add one: open the company's careers site, and if the
-# address contains myworkdayjobs.com, copy it here (and allow that host in the
-# cloud environment if you test from Claude).
-[[companies]]
-name = "NVIDIA"
-ats = "workday"
-url = "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite"
-
-[[companies]]
-name = "Salesforce"
-ats = "workday"
-url = "https://salesforce.wd12.myworkdayjobs.com/External_Career_Site"
-
-[[companies]]
-name = "Target"
-ats = "workday"
-url = "https://target.wd5.myworkdayjobs.com/targetcareers"
-
-[[companies]]
-name = "Pfizer"
-ats = "workday"
-url = "https://pfizer.wd1.myworkdayjobs.com/PfizerCareers"
-
-[[companies]]
-name = "Intel"
-ats = "workday"
-url = "https://intel.wd1.myworkdayjobs.com/External"
-
-[[companies]]
-name = "Mastercard"
-ats = "workday"
-url = "https://mastercard.wd1.myworkdayjobs.com/CorporateCareers"
-
-[[companies]]
-name = "Boeing"
-ats = "workday"
-url = "https://boeing.wd1.myworkdayjobs.com/EXTERNAL_CAREERS"
-
-[[companies]]
-name = "Mass General Brigham"
-ats = "workday"
-url = "https://massgeneralbrigham.wd1.myworkdayjobs.com/MGBExternal"
-
-[[companies]]
-name = "Disney"
-ats = "workday"
-url = "https://disney.wd5.myworkdayjobs.com/disneycareer"
-
-[[companies]]
-name = "CVS Health"
-ats = "workday"
-url = "https://cvshealth.wd1.myworkdayjobs.com/CVS_Health_Careers"
-
 [[lists]]
 name = "Simplify Summer 2027"
 url = "https://raw.githubusercontent.com/SimplifyJobs/Summer2027-Internships/dev/.github/scripts/listings.json"

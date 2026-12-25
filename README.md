@@ -14,8 +14,8 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 
 ## Where the jobs come from
 
-- **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters, Workday) listed in `config.toml`.
-  Workday is what most big employers use: NVIDIA, Target, Pfizer, Boeing, hospitals and more.
+- **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters) listed in `config.toml`, read through
+  each system's official public job-board API. Radar uses no private or unofficial APIs.
 - **SimplifyJobs lists:** thousands of Summer 2027 internships and new-grad jobs.
 - **Adzuna:** the newest jobs from thousands of job sites in 13 countries (US, UK, Canada,
   Australia, India, Germany, France and more), every field. Each search refreshes every 6 hours
@@ -36,11 +36,10 @@ one-click links that run your same search on them.
 | `app/` | The website (React + Vite). Each page section is its own folder in `app/src/sections/` |
 | `extension/` | Radar Helper, the Chrome extension. `places.js` is shared with the website |
 | `.github/workflows/radar.yml` | The 15-minute job: test, build the site, collect jobs, publish |
-| `radar-state` branch | The radar's memory: `seen.json` (when each job first appeared) and `cache.json` (last results from Workday sites). Kept off `main` on purpose, so `main` only holds real changes |
+| `radar-state` branch | The radar's memory: `seen.json` (when each job first appeared) and `cache.json` (last results of the Adzuna searches). Kept off `main` on purpose, so `main` only holds real changes |
 
 - **Did a run work?** Open the Actions tab and click a run: the summary lists jobs per source and any board that failed.
 - **Check every board by hand:** `python radar.py --check`.
-- **Workday employers** (`ats = "workday"`, with `url` = their myworkdayjobs.com careers page) limit how often they can be asked. Each run refreshes at most 3 of them (`slow_boards_per_run`), each at most hourly, newest 200 postings. If one says "too many requests", its last good results stay up and the run summary says so.
 - **Start the memory over:** delete the `radar-state` branch. The next run starts fresh and saves the current jobs quietly (no flood of "new").
 ## Install Radar Helper (2 minutes, Chrome / Edge / Brave)
 
@@ -69,8 +68,6 @@ jobs.ashbyhq.com/notion             -> ats = "ashby",      board = "notion"
 boards.greenhouse.io/stripe         -> ats = "greenhouse", board = "stripe"
 jobs.lever.co/palantir              -> ats = "lever",      board = "palantir"
 jobs.smartrecruiters.com/Visa1      -> ats = "smartrecruiters", board = "Visa1"
-target.wd5.myworkdayjobs.com/targetcareers
-                                    -> ats = "workday", url = "https://target.wd5.myworkdayjobs.com/targetcareers"
 ```
 
 Saving `config.toml` on GitHub updates the site within a few minutes.
@@ -97,6 +94,21 @@ python radar.py --export app/public/jobs.json   # then: cd app && npm install &&
                                                 # and open http://localhost:3000
 python -m unittest discover tests
 ```
+
+## Security and privacy
+
+- **Official public APIs only.** Jobs come from each job system's documented public job-board API
+  (Greenhouse, Lever, Ashby, SmartRecruiters), Adzuna's official API, and public lists on GitHub.
+  Radar never uses private or unofficial APIs, never pretends to be a browser, and never scrapes
+  sites that don't allow it (that's why LinkedIn, Handshake and Indeed are links, not sources).
+- **No secrets in the repo, ever.** Keys (Adzuna, alerts) go in Settings → Secrets and variables →
+  Actions, where GitHub keeps them encrypted. Your personal info and resume stay in Radar Helper on
+  your own computer and are never uploaded anywhere.
+- **The workflow can only do its job.** Nothing gets permissions by default; the collector may only
+  save the `radar-state` branch and the publisher may only publish the site. GitHub actions are pinned to
+  exact versions, npm packages can't run install scripts, and the write token goes to one command only.
+- **The website only loads its own files** (a Content Security Policy), and only normal web links
+  are ever shown or opened, so a bad link in an outside job list can't run code.
 
 ## Good to know
 

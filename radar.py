@@ -24,7 +24,6 @@ import json
 import os
 import re
 import sys
-import threading
 import time
 import tomllib
 import urllib.error
@@ -61,14 +60,6 @@ class Job:
 # ---------------------------------------------------------------- http
 def get_json(url: str, timeout: int = 20):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def post_json(url: str, body: dict, timeout: int = 20, headers: dict | None = None):
-    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST",
-                                 headers={"User-Agent": USER_AGENT, "Accept": "application/json",
-                                          "Content-Type": "application/json", **(headers or {})})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode("utf-8"))
 
@@ -154,30 +145,6 @@ def parse_smartrecruiters(data: dict, company: str, board: str) -> list[Job]:
     return jobs
 
 
-def _workday_posted(text: str | None, now: float | None = None) -> float | None:
-    """'Posted Today' / 'Posted Yesterday' / 'Posted 3 Days Ago' / 'Posted 30+ Days Ago' -> unix seconds."""
-    if not text:
-        return None
-    now = now if now is not None else time.time()
-    t = text.lower()
-    if "today" in t:
-        return now
-    if "yesterday" in t:
-        return now - 86400
-    m = re.search(r"(\d+)\+?\s*day", t)
-    return now - int(m.group(1)) * 86400 if m else None
-
-
-# Countries Workday sites commonly write before or after the city.
-_WD_COUNTRIES = {c.lower(): c for c in [
-    "India", "Israel", "Japan", "China", "Canada", "Mexico", "Brazil", "Germany", "France", "United Kingdom", "UK",
-    "Ireland", "Netherlands", "Spain", "Italy", "Poland", "Singapore", "Australia", "Taiwan", "Korea", "South Korea",
-    "Switzerland", "Sweden", "Denmark", "Finland", "Norway", "Belgium", "Austria", "Czech Republic", "Czechia",
-    "Romania", "Philippines", "Vietnam", "Thailand", "Malaysia", "Indonesia", "Argentina", "Chile", "Colombia",
-    "Costa Rica", "Portugal", "Hungary", "Greece", "Turkey", "United Arab Emirates", "UAE", "Saudi Arabia", "Egypt",
-    "South Africa", "Nigeria", "Kenya", "New Zealand", "Hong Kong", "Peru", "Puerto Rico"]}
-
-
 _US_STATES = {n.lower(): c for c, n in {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
     "CT": "Connecticut", "DE": "Delaware", "DC": "District of Columbia", "FL": "Florida", "GA": "Georgia",
@@ -245,75 +212,6 @@ def tidy_location(loc: str) -> str:
             if len(words) > n and st in _US_STATES and st not in ("georgia", "washington", "virginia"):
                 return f"{' '.join(words[:-n])}, {_US_STATES[st]}" + tail
     return loc
-
-
-def _city_country(words: list[str]) -> str:
-    """['Bangalore', 'India'] or ['Japan', 'Tokyo'] -> 'Bangalore, India' / 'Tokyo, Japan'."""
-    for n in (3, 2, 1):
-        if len(words) > n:
-            tail, head = " ".join(words[-n:]), " ".join(words[:n])
-            if tail.lower() in _WD_COUNTRIES:
-                return " ".join(words[:-n]) + ", " + _WD_COUNTRIES[tail.lower()]
-            if head.lower() in _WD_COUNTRIES:
-                return " ".join(words[n:]) + ", " + _WD_COUNTRIES[head.lower()]
-    return " ".join(words)
-
-
-def _workday_location(text: str, path: str) -> str:
-    """'5 Locations' says nothing, so use the main location in the job link
-    ('/job/US-CA-Santa-Clara/...' -> 'Santa Clara, CA (+4 more)')."""
-    text = re.sub(r"^(?:USA|US|United States)\s+-\s+", "", (text or "").strip())   # "USA - Hazelwood, MO"
-    text = re.sub(r"\b(\w+) \1\b", r"\1", text)                                    # "Shanghai Shanghai, China"
-    m = re.fullmatch(r"(\d+) Locations?", text)
-    if not m:
-        d = re.fullmatch(r"([A-Za-z][A-Za-z .'-]*?)-([A-Z]{2})", text)                    # "Oak Bluffs-MA"
-        if d:
-            return f"{d.group(1).strip()}, {d.group(2)}"
-        # Street address: "1100 SW 57th St, Topeka,KS 66609-1261" -> "Topeka, KS"
-        a = re.search(r",\s*([A-Za-z][A-Za-z .'-]+?),\s*([A-Z]{2})\s*\d{5}", text)
-        if a:
-            return f"{a.group(1).strip()}, {a.group(2)}"
-        # Country first: "US, CA, Santa Clara" -> "Santa Clara, CA"
-        u = re.fullmatch(r"(?:US|USA|United States)\s*[,-]\s*([A-Za-z ]+?)\s*[,-]\s*(.+)", text)
-        if u:
-            code = u.group(1) if re.fullmatch(r"[A-Z]{2}", u.group(1)) else _US_STATES.get(u.group(1).lower())
-            if code:
-                return f"{u.group(2).strip()}, {code}"
-        # "Japan - Tokyo", "Israel, Yokneam" -> "Tokyo, Japan", "Yokneam, Israel"
-        pieces = [x.strip() for x in re.split(r"\s*[,-]\s+|\s+-\s*", text) if x.strip()]
-        if len(pieces) == 2 and pieces[0].lower() in _WD_COUNTRIES and pieces[1].lower() not in _WD_COUNTRIES:
-            return f"{pieces[1]}, {_WD_COUNTRIES[pieces[0].lower()]}"
-        return text
-    slug = (path.split("/job/", 1)[1].split("/", 1)[0] if "/job/" in path else "")
-    parts = [x for x in slug.split("-") if x]
-    if len(parts) >= 4 and parts[:2] == ["United", "States"]:
-        parts = ["US"] + parts[2:]                                     # United-States-New-York-New-York-City
-    if len(parts) >= 3 and parts[0] in ("US", "USA"):
-        main = _us_state_city(parts[1:]) or " ".join(parts[1:])        # US-CA-Santa-Clara, US-Arizona-Phoenix
-    else:
-        main = _city_country(parts)
-    more = int(m.group(1)) - 1
-    return (main + (f" (+{more} more)" if more > 0 else "")) if main else text
-
-
-def parse_workday(data: dict, company: str, base: str, now: float | None = None) -> list[Job]:
-    """One page from a Workday careers site (base = 'https://x.wd5.myworkdayjobs.com/Site')."""
-    tenant = urllib.parse.urlparse(base).hostname.split(".")[0]
-    out = []
-    for p in data.get("jobPostings", []):
-        path = p.get("externalPath") or ""
-        if not path or not p.get("title"):
-            continue
-        req_id = (p.get("bulletFields") or [path.rsplit("_", 1)[-1]])[0]
-        out.append(Job(
-            uid=f"workday:{tenant}:{req_id}",
-            company=company,
-            title=p["title"].strip(),
-            url=base.rstrip("/") + path,
-            location=_workday_location(p.get("locationsText", ""), path),
-            posted=_workday_posted(p.get("postedOn"), now),
-        ))
-    return out
 
 
 ADZUNA_COUNTRIES = {"gb": "United Kingdom", "us": "United States", "at": "Austria", "au": "Australia",
@@ -389,69 +287,8 @@ PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_
            "smartrecruiters": parse_smartrecruiters}
 
 
-WORKDAY_HEADERS = {
-    # Workday turns away requests that don't look like a browser.
-    "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
-    "Accept-Language": "en-US",
-}
-
-
-def workday_api(url: str) -> tuple[str, str]:
-    """'https://nvidia.wd5.myworkdayjobs.com/en-US/NVIDIAExternalCareerSite' ->
-    (base for job links, jobs API endpoint)."""
-    u = urllib.parse.urlparse(url)
-    tenant = u.hostname.split(".")[0]
-    segs = [x for x in u.path.split("/") if x and not re.fullmatch(r"[a-z]{2}-[A-Z]{2}", x)]
-    if not segs:
-        raise ValueError(f"Workday url needs the site name, e.g. https://{u.hostname}/SiteName")
-    site = segs[0]
-    return f"https://{u.hostname}/{site}", f"https://{u.hostname}/wday/cxs/{tenant}/{site}/jobs"
-
-
-_WORKDAY_LOCK = threading.Lock()   # one Workday site at a time: they share rate limits
-
-
-def fetch_workday(c: dict) -> list[Job]:
-    """Pages of 20, newest first, with a pause between pages (Workday rate-limits), up to max_jobs.
-    If Workday says 'too many requests' partway through, keep the pages already read."""
-    with _WORKDAY_LOCK:
-        return _fetch_workday(c)
-
-
-def _fetch_workday(c: dict) -> list[Job]:
-    base, api = workday_api(c["url"])
-    cap = int(c.get("max_jobs", 200))      # newest first, so 200 covers recent postings
-    jobs, offset, total = [], 0, None
-    while offset < cap:
-        for attempt in range(4):
-            try:
-                data = post_json(api, {"appliedFacets": {}, "limit": 20, "offset": offset, "searchText": ""},
-                                 headers=WORKDAY_HEADERS)
-                break
-            except urllib.error.HTTPError as e:
-                if e.code != 429 or attempt == 3:
-                    if jobs and e.code == 429:
-                        return jobs
-                    raise
-                time.sleep(4 * 2 ** attempt)      # too many requests: wait 4, 8, 16 s and retry
-        page = parse_workday(data, c.get("name", base), base)
-        jobs += page
-        offset += 20
-        if total is None:
-            total = int(data.get("total") or 0)    # only the first page reports the total
-        if not data.get("jobPostings") or offset >= total:
-            break
-        time.sleep(1.0)
-    return jobs
-
-
 def fetch_company(c: dict) -> list[Job]:
     ats = c["ats"].lower()
-    if ats == "workday":
-        jobs = fetch_workday(c)
-        for j in jobs:
-            j.source = f"{c.get('name')} (workday)"
-        return jobs
     board = urllib.parse.quote(c["board"])
     name = c.get("name", c["board"])
     if ats == "smartrecruiters":
@@ -639,15 +476,13 @@ NET_ERRORS = (urllib.error.URLError, ValueError, KeyError, TimeoutError, OSError
 
 
 def company_key(c: dict) -> str:
-    return f"{c['ats'].lower()}:{c.get('board') or c.get('url')}"
+    return f"{c['ats'].lower()}:{c['board']}"
 
 
 def refresh_minutes(c: dict) -> int:
-    """How often a source is re-read. Workday sites are rate-limited, so hourly by default;
-    Adzuna searches every 6 hours (the free plan allows about 2,500 requests a month)."""
-    if "ats" not in c:
-        return int(c.get("every_minutes", 360))
-    return int(c.get("every_minutes", 60 if c["ats"].lower() == "workday" else 0))
+    """How often a source is re-read, in minutes (0 = every run). Adzuna searches default to
+    every 6 hours (the free plan allows about 2,500 requests a month)."""
+    return int(c.get("every_minutes", 360 if "ats" not in c else 0))
 
 
 def _pick_due(items: list[dict], cache: dict, now: float, key, limit: int) -> set[str]:
@@ -684,12 +519,16 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
     now = time.time()
     companies = cfg.get("companies", [])
 
-    # Slow sources (Workday, Adzuna) are spread out: each run refreshes only the few that
+    # Slow sources (Adzuna) are spread out: each run refreshes only the few that
     # have waited longest; the rest show their last results.
     searches = cfg.get("searches", []) if adzuna_keys() else []
     search_key = lambda s: f"search:{s.get('country', 'us')}:{s.get('name')}"
     allowed = None
     if cache is not None:
+        # Forget saved results of sources that were removed from config.toml.
+        live = {company_key(c) for c in companies} | {search_key(s) for s in cfg.get("searches", [])}
+        for k in [k for k in cache if k not in live]:
+            del cache[k]
         allowed = _pick_due(companies, cache, now, company_key, int(cfg.get("slow_boards_per_run", 3)))
         allowed |= _pick_due(searches, cache, now, search_key, int(cfg.get("searches_per_run", 2)))
 
@@ -715,6 +554,9 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
     # The same job can appear twice (e.g. two overlapping searches).
     unique = {}
     for j in jobs:
+        # Only normal web links: a 'javascript:' or 'data:' link from an outside list never reaches the site.
+        if not re.match(r"https?://", j.url or "", re.I):
+            continue
         j.location = tidy_location(j.location)
         unique.setdefault(j.uid, j)
     return list(unique.values()), errors
@@ -815,10 +657,10 @@ def check_boards(cfg: dict) -> int:
     for c in cfg.get("companies", []):
         try:
             n = len(fetch_company(c))
-            print(f"  OK   {c['name']:<20} {c['ats']}:{c.get('board') or c.get('url')}  ({n} open jobs)")
+            print(f"  OK   {c['name']:<20} {c['ats']}:{c['board']}  ({n} open jobs)")
         except Exception as e:  # noqa: BLE001 - report every failure
             bad += 1
-            print(f"  FAIL {c.get('name'):<20} {c.get('ats')}:{c.get('board') or c.get('url')}  {e}")
+            print(f"  FAIL {c.get('name'):<20} {c.get('ats')}:{c.get('board')}  {e}")
     for s in cfg.get("lists", []):
         try:
             print(f"  OK   list {s['name']}  ({len(fetch_list(s))} listings)")

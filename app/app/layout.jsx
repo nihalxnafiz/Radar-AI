@@ -11,9 +11,29 @@ export const metadata = {
 
 export const viewport = { width: 'device-width', initialScale: 1 };
 
+// Security: the browser may only load code, data, fonts and images from this site itself,
+// so nothing in a job posting can pull in outside scripts or send data elsewhere.
+// ('unsafe-inline' is needed for the small startup scripts Next.js puts in the page.)
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+  "upgrade-insecure-requests",
+].join('; ');
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
+      <head>
+        <meta httpEquiv="Content-Security-Policy" content={CSP} />
+        <meta name="referrer" content="strict-origin-when-cross-origin" />
+      </head>
       <body>{children}</body>
     </html>
   );

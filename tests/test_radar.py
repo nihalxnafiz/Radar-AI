@@ -114,7 +114,7 @@ class TestRun(unittest.TestCase):
 
     def test_no_alert_service_just_records_jobs(self):
         cfg = {"filters": FILTERS, "companies": [], "lists": []}
-        job = radar.Job(uid="x:1", company="C", title="Software Intern Summer 2027", url="u")
+        job = radar.Job(uid="x:1", company="C", title="Software Intern Summer 2027", url="https://u")
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(radar.os.environ, {}, clear=True):
             state = Path(d) / "seen.json"
             state.write_text(json.dumps({"x:0": 1.0}))
@@ -153,7 +153,7 @@ class TestRun(unittest.TestCase):
 
     def test_failed_alert_is_retried(self):
         cfg = {"filters": FILTERS, "companies": [], "lists": []}
-        job = radar.Job(uid="x:1", company="C", title="Software Intern Summer 2027", url="u")
+        job = radar.Job(uid="x:1", company="C", title="Software Intern Summer 2027", url="https://u")
         with tempfile.TemporaryDirectory() as d:
             state = Path(d) / "seen.json"
             state.write_text(json.dumps({"x:0": time.time()}))                # source "x" already known
@@ -169,7 +169,7 @@ class TestRun(unittest.TestCase):
 
     def test_newly_added_source_is_saved_quietly(self):
         cfg = {"filters": FILTERS, "companies": [], "lists": []}
-        known = radar.Job(uid="ashby:abco:new", company="C", title="Software Intern Summer 2027", url="u")
+        known = radar.Job(uid="ashby:abco:new", company="C", title="Software Intern Summer 2027", url="https://u")
         added = radar.Job(uid="lever:brandnew:1", company="D", title="Software Intern Summer 2027", url="v")
         with tempfile.TemporaryDirectory() as d:
             state = Path(d) / "seen.json"
@@ -232,34 +232,10 @@ class TestNewSources(unittest.TestCase):
         self.assertEqual(senior["types"], ["unspecified"])
 
 
-WORKDAY = {"total": 3, "jobPostings": [
-    {"title": "Registered Nurse", "externalPath": "/job/US-MA-Boston/Registered-Nurse_R1", "locationsText": "Boston, MA",
-     "postedOn": "Posted Today", "bulletFields": ["R1"]},
-    {"title": "Data Analyst", "externalPath": "/job/US-CA-Santa-Clara/Data-Analyst_R2", "locationsText": "3 Locations",
-     "postedOn": "Posted 5 Days Ago", "bulletFields": ["R2"]},
-    {"title": "Store Team Member", "externalPath": "/job/x/Store_R3",
-     "locationsText": "1100 SW 57th St, Topeka,KS 66609-1261", "postedOn": "Posted Yesterday"}]}
-
-
-class TestWorkday(unittest.TestCase):
-    def test_parse(self):
-        base, api = radar.workday_api("https://acme.wd5.myworkdayjobs.com/en-US/AcmeCareers")
-        self.assertEqual(api, "https://acme.wd5.myworkdayjobs.com/wday/cxs/acme/AcmeCareers/jobs")
-        a, b, c = radar.parse_workday(WORKDAY, "Acme", base, now=1_000_000.0)
-        self.assertEqual((a.uid, a.url), ("workday:acme:R1", base + "/job/US-MA-Boston/Registered-Nurse_R1"))
-        self.assertEqual((a.posted, b.posted, c.posted), (1_000_000.0, 1_000_000.0 - 5 * 86400, 1_000_000.0 - 86400))
-        self.assertEqual((b.location, c.location, c.uid), ("Santa Clara, CA (+2 more)", "Topeka, KS", "workday:acme:R3"))
-
-    def test_locations(self):
-        for text, path, want in [("Japan - Tokyo", "", "Tokyo, Japan"), ("USA - Hazelwood, MO", "", "Hazelwood, MO"),
-                                 ("US, New Mexico, Albuquerque", "", "Albuquerque, NM"), ("Oak Bluffs-MA", "", "Oak Bluffs, MA"),
-                                 ("2 Locations", "/job/Bangalore-India/x", "Bangalore, India (+1 more)"),
-                                 ("Winston-Salem, NC", "", "Winston-Salem, NC")]:
-            self.assertEqual(radar._workday_location(text, path), want)
-
+class TestCacheAndLocations(unittest.TestCase):
     def test_cache_reuses_until_due_and_survives_failures(self):
-        cfg = {"companies": [{"name": "Acme", "ats": "workday", "url": "https://acme.wd5.myworkdayjobs.com/Acme"}]}
-        job = radar.Job(uid="workday:acme:1", company="Acme", title="Nurse", url="u")
+        cfg = {"companies": [{"name": "Acme", "ats": "greenhouse", "board": "acme", "every_minutes": 60}]}
+        job = radar.Job(uid="greenhouse:acme:1", company="Acme", title="Nurse", url="https://u")
         cache = {}
         with mock.patch.object(radar, "fetch_company", return_value=[job]) as f:
             radar.collect(cfg, cache)
@@ -274,12 +250,12 @@ class TestWorkday(unittest.TestCase):
 
 
     def test_slow_boards_are_spread_across_runs(self):
-        cfg = {"companies": [{"name": f"W{i}", "ats": "workday", "url": f"https://w{i}.wd1.myworkdayjobs.com/S"}
+        cfg = {"companies": [{"name": f"W{i}", "ats": "greenhouse", "board": f"w{i}", "every_minutes": 60}
                              for i in range(5)]}
         calls, cache = [], {}
         def fake(c):
             calls.append(c["name"])
-            return [radar.Job(uid=c["name"], company=c["name"], title="t", url="u")]
+            return [radar.Job(uid=c["name"], company=c["name"], title="t", url="https://u")]
         with mock.patch.object(radar, "fetch_company", side_effect=fake):
             first, _ = radar.collect(cfg, cache)
             second, _ = radar.collect(cfg, cache)
@@ -299,7 +275,7 @@ class TestWorkday(unittest.TestCase):
         calls, cache = [], {}
         def fake(s):
             calls.append(s["name"])
-            return [radar.Job(uid=s["name"], company="c", title="t", url="u")]
+            return [radar.Job(uid=s["name"], company="c", title="t", url="https://u")]
         with mock.patch.object(radar, "fetch_search", side_effect=fake):
             with mock.patch.dict("os.environ", {}, clear=True):
                 radar.collect(cfg, cache)                       # no keys: nothing asked, nothing cached
@@ -331,11 +307,8 @@ class TestConfig(unittest.TestCase):
         cfg = tomllib.loads((Path(radar.HERE) / "config.toml").read_text())
         self.assertIn("internship", cfg["filters"]["job_types"])
         for c in cfg["companies"]:
-            if c["ats"] == "workday":
-                radar.workday_api(c["url"])            # a usable Workday address
-            else:
-                self.assertIn(c["ats"], radar.PARSERS)
-                self.assertTrue(c["board"])
+            self.assertIn(c["ats"], radar.PARSERS)    # only the official public board APIs
+            self.assertTrue(c["board"])
 
 
 if __name__ == "__main__":

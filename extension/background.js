@@ -1,4 +1,5 @@
 import { fillTab, checkForJobs, radarLink } from "./shared.js";
+import { RADAR_URL } from "./config.js";
 
 const schedule = () => chrome.alarms.create("check", { periodInMinutes: 15, delayInMinutes: 1 });
 chrome.runtime.onInstalled.addListener((d) => {
@@ -19,7 +20,8 @@ chrome.commands.onCommand.addListener(async (cmd, tab) => {
 });
 
 chrome.notifications.onClicked.addListener(async (id) => {
-  const url = id.startsWith("job:") ? id.slice(4) : radarLink((await chrome.storage.local.get("alerts")).alerts);
+  let url = id.startsWith("job:") ? id.slice(4) : radarLink((await chrome.storage.local.get("alerts")).alerts);
+  if (!/^https:\/\//i.test(url)) url = RADAR_URL;          // only ever open normal web pages
   chrome.tabs.create({ url });
   chrome.notifications.clear(id);
 });
