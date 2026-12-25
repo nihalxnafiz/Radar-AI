@@ -5,6 +5,8 @@ Sources it understands (all are free, public job feeds):
   - Lever            api.lever.co
   - Ashby            api.ashbyhq.com
   - SmartRecruiters  api.smartrecruiters.com
+  - Workable         www.workable.com/api/accounts (public published-jobs endpoint)
+  - Pinpoint         <company>.pinpointhq.com/postings.json (public job feed)
   - Simplify-style GitHub listings.json (community internship / new-grad lists)
 
 It never submits applications. It finds new posts fast and pings your phone.
@@ -23,6 +25,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import tomllib
 import urllib.error
@@ -120,6 +123,45 @@ def parse_ashby(data: dict, company: str, board: str) -> list[Job]:
             location=j.get("location", "") or "",
             employment=j.get("employmentType", "") or "",
             posted=_iso_to_unix(j.get("publishedAt")),
+        ))
+    return jobs
+
+
+def parse_workable(data: dict, company: str, board: str) -> list[Job]:
+    """Workable's public endpoint for a company's published jobs."""
+    jobs = []
+    for j in data.get("jobs", []):
+        where = ", ".join(x for x in (j.get("city"), j.get("state"), j.get("country")) if x)
+        if j.get("telecommuting") and "remote" not in where.lower():
+            where = (where + " (Remote)").strip() if where else "Remote"
+        jobs.append(Job(
+            uid=f"workable:{board}:{j.get('shortcode')}",
+            company=company,
+            title=(j.get("title") or "").strip(),
+            url=j.get("url") or j.get("shortlink") or "",
+            location=where,
+            # "experience" is e.g. "Entry level" or "Internship": it helps spot student roles.
+            employment=", ".join(x for x in (j.get("employment_type"), j.get("experience")) if x),
+            posted=_iso_to_unix(j.get("published_on")),
+        ))
+    return jobs
+
+
+def parse_pinpoint(data: dict, company: str, board: str) -> list[Job]:
+    """Pinpoint's public postings.json job feed."""
+    jobs = []
+    for j in data.get("data", []):
+        loc = j.get("location") or {}
+        where = ", ".join(x for x in (loc.get("city"), loc.get("province")) if x) or (loc.get("name") or "")
+        if j.get("workplace_type") == "remote" and "remote" not in where.lower():
+            where = (where + " (Remote)").strip() if where else "Remote"
+        jobs.append(Job(
+            uid=f"pinpoint:{board}:{j.get('id')}",
+            company=company,
+            title=(j.get("title") or "").strip(),
+            url=j.get("url") or "",
+            location=where,
+            employment=j.get("employment_type_text") or j.get("employment_type") or "",
         ))
     return jobs
 
@@ -337,14 +379,23 @@ BOARD_URLS = {
     "lever": "https://api.lever.co/v0/postings/{board}?mode=json",
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{board}",
     "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/{board}/postings?limit=100&offset={offset}",
+    "workable": "https://www.workable.com/api/accounts/{board}",
+    "pinpoint": "https://{board}.pinpointhq.com/postings.json",
 }
 PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_ashby,
-           "smartrecruiters": parse_smartrecruiters}
+           "smartrecruiters": parse_smartrecruiters, "workable": parse_workable, "pinpoint": parse_pinpoint}
+
+
+_WORKABLE_LOCK = threading.Lock()
+_WORKABLE_GAP = 2.0          # seconds between Workable requests
 
 
 def fetch_company(c: dict) -> list[Job]:
     ats = c["ats"].lower()
     board = urllib.parse.quote(c["board"])
+    if ats == "pinpoint" and not re.fullmatch(r"[a-z0-9-]+", c["board"]):
+        # The board name becomes part of the web address's host, so only plain names.
+        raise ValueError(f"bad Pinpoint board name: {c['board']!r}")
     name = c.get("name", c["board"])
     if ats == "smartrecruiters":
         # Paged 100 at a time. Big employers have thousands, so cap it.
@@ -356,6 +407,12 @@ def fetch_company(c: dict) -> list[Job]:
             offset += 100
             if len(page) < 100 or offset >= data.get("totalFound", 0):
                 break
+    elif ats == "workable":
+        # One Workable request at a time, a little apart, so Radar never floods it.
+        with _WORKABLE_LOCK:
+            data = get_json(BOARD_URLS[ats].format(board=board))
+            time.sleep(_WORKABLE_GAP)
+        jobs = parse_workable(data, name, c["board"])
     else:
         jobs = PARSERS[ats](get_json(BOARD_URLS[ats].format(board=board)), name, c["board"])
     for j in jobs:
@@ -416,7 +473,8 @@ def career_stage(job: Job) -> str:
     if "internship" in job_type_of(job):
         return "internship"
     title = job.title.lower()
-    if "new grad" in job.employment.lower() or _ALWAYS_ENTRY.search(title):
+    emp = job.employment.lower()
+    if "new grad" in emp or "entry level" in emp or _ALWAYS_ENTRY.search(title):
         return "entry"
     if "part-time" in job_type_of(job) and not _SENIOR.search(title):
         return ""          # part-time jobs have their own tab
@@ -450,25 +508,26 @@ FIELDS = [
      r"counsel+or|psycholog|social work|caregiver|care (aide|assistant|coordinator)|dental|veterin|lab\b|laborator|"
      r"biolog|biotech|chemist|scien|research associate|genetic|molecular|life sciences|ecolog|environment|"
      r"sustainab|conservation|wildlife|nutrition|dietit|fitness|wellness|public health|epidemiol|spa\b|pilates|"
-     r"yoga|care advocate|phlebotom|genomic|research|predoctoral|postdoc"),
+     r"yoga|care advocate|phlebotom|genomic|research|predoctoral|postdoc|behavior technician|behavioral|\brbt\b|"
+     r"autism|mental health|caregiver|\bpca\b|home care|senior care"),
     ("people", "People & HR", r"recruit|talent|people (ops|operations|partner|team)|human resources|\bhr\b|"
      r"payroll|compensation|benefits|workplace|candidate experience|onboarding|learning and development|\bl&d\b"),
     ("hospitality", "Hospitality & retail", r"hospitality|hotel|front desk|front office|guest|concierge|chef|cook|"
      r"kitchen|culinary|barista|server|bartend|restaurant|catering|banquet|housekeep|food|beverage|retail|store|"
      r"boutique|stylist|cashier|merchandis|reservation|travel|tourism|event staff|f&b|réception|cuisine|"
      r"restauration|serveur|serveuse|hôtel|hotelier|gouvernant|hospedagem|anfitri|resident experience|"
-     r"guest service|coach\b|receptionist|sales associate|warehouse|fulfillment|fleet|service associate"),
+     r"guest service|coach\b|receptionist|sales associate|warehouse|fulfillment|fleet|service associate|baker|pastry|pâtiss|sommelier"),
     ("marketing", "Marketing & communications", r"marketing|brand|communications|\bcomms\b|public relations|"
      r"\bpr\b|social media|content|growth|\bseo\b|events?\b|community|advertis|media (buy|plan)|influencer|"
      r"lifecycle|crm\b|demand gen|partnership marketing|press|campaign|audience|insights|media intelligence|"
-     r"social commerce|communication|chargé\(e\) de communication"),
+     r"social commerce|communication|chargé\(e\) de communication|planneur|strategic planner"),
     ("business", "Business & finance", r"financ|accounting|accountant|audit|\btax\b|bank|investment|investor|"
      r"capital|trading|trader|econom|strategy|strategist|consult|operations|\bops\b|supply chain|procurement|"
      r"purchasing|logistics|sales|account executive|account manager|business|customer|client|partnerships|"
      r"real estate|actuar|risk|treasury|wealth|insurance|underwrit|credit|analyst|administrative|executive assistant|"
      r"office|planner|buyer|product|project|program|deployment strategist|stress testing|controller|"
      r"graduate programme|leadership|management trainee|people intelligence|backoffice|back office|"
-     r"regional planning|aviation|color coordinator"),
+     r"regional planning|aviation|color coordinator|contabilidad|comptab"),
     ("engineering", "Engineering", r"engineer|mechanical|electrical|civil|chemical|manufactur|hardware|aerospace|"
      r"industrial|process|quality|technician|automotive|structural|materials|energy|construction|architect|"
      r"maintenance|mechanic|electrician|welder|cnc|assembly|production associate|photonic|optic|image sensor|thin film"),
@@ -601,8 +660,9 @@ def company_key(c: dict) -> str:
 
 
 def refresh_minutes(c: dict) -> int:
-    """How often a board is re-read, in minutes (every_minutes in config.toml; 0 = every run)."""
-    return int(c.get("every_minutes", 0))
+    """How often a board is re-read, in minutes (every_minutes in config.toml; 0 = every run).
+    Workable limits how often it can be asked, so its boards default to every 6 hours."""
+    return int(c.get("every_minutes", 360 if c.get("ats", "").lower() == "workable" else 0))
 
 
 def _pick_due(items: list[dict], cache: dict, now: float, key, limit: int) -> set[str]:

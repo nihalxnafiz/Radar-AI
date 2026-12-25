@@ -14,6 +14,11 @@ max_alerts_per_run = 15
 # ones matching [filters]), skipping posts older than this many days.
 export_max_age_days = 60
 
+# Boards that are re-read less often (every_minutes; Workable boards default to
+# every 6 hours) are spread out: each run refreshes at most this many of them.
+# Workable only allows a few requests a minute, so keep this small.
+slow_boards_per_run = 2
+
 
 [filters]
 # What kind of job? Any of: "internship", "part-time", "full-time"
@@ -51,12 +56,15 @@ max_age_days = 14
 #  Company job boards to watch directly. These are checked first-hand,
 #  so you hear about a post the minute the company publishes it.
 #
-#  ats   = which system the company uses: "greenhouse", "lever", "ashby" or "smartrecruiters"
+#  ats   = which system the company uses: "greenhouse", "lever", "ashby", "smartrecruiters",
+#          "workable" or "pinpoint"
 #  board = the company's name in that system's link, for example:
 #            jobs.ashbyhq.com/notion            -> ats "ashby",      board "notion"
 #            boards.greenhouse.io/stripe        -> ats "greenhouse", board "stripe"
 #            jobs.lever.co/palantir             -> ats "lever",      board "palantir"
 #            jobs.smartrecruiters.com/Visa1     -> ats "smartrecruiters", board "Visa1"
+#            apply.workable.com/grayce          -> ats "workable",   board "grayce"
+#            accenture.pinpointhq.com           -> ats "pinpoint",   board "accenture"
 #  Find it by clicking "Apply" on any job at the company and looking at the link.
 #  students_only = true  keeps only internships and new-grad / entry-level roles.
 #  Run `python radar.py --check` to test every board.
@@ -589,6 +597,277 @@ ats = "greenhouse"
 board = "doordashusa"
 students_only = true
 
+# Workable employers
+[[companies]]
+name = "Belmond (luxury hotels)"
+ats = "workable"
+board = "belmond-uk-ltd"
+students_only = true
+
+[[companies]]
+name = "Harlem Children's Zone"
+ats = "workable"
+board = "harlem-childrens-zone"
+students_only = true
+
+[[companies]]
+name = "HealthCorps"
+ats = "workable"
+board = "healthcorpsorg"
+students_only = true
+
+[[companies]]
+name = "HOKALI (after-school education)"
+ats = "workable"
+board = "hokali"
+students_only = true
+
+[[companies]]
+name = "Grayce (graduate programmes)"
+ats = "workable"
+board = "grayce"
+students_only = true
+
+[[companies]]
+name = "Costello Medical"
+ats = "workable"
+board = "costello-medical"
+students_only = true
+
+[[companies]]
+name = "Charlotte Tilbury"
+ats = "workable"
+board = "charlotte-tilbury"
+students_only = true
+
+[[companies]]
+name = "We Are Social"
+ats = "workable"
+board = "we-are-social-1"
+students_only = true
+
+[[companies]]
+name = "Albert Bartlett"
+ats = "workable"
+board = "albert-bartlett"
+students_only = true
+
+[[companies]]
+name = "Brady Martz (accounting)"
+ats = "workable"
+board = "brady-martz"
+students_only = true
+
+[[companies]]
+name = "BCI Brands (fashion)"
+ats = "workable"
+board = "bci-brands"
+students_only = true
+
+[[companies]]
+name = "Perry Homes"
+ats = "workable"
+board = "perryhomes"
+students_only = true
+
+[[companies]]
+name = "Euromonitor"
+ats = "workable"
+board = "euromonitor"
+students_only = true
+
+[[companies]]
+name = "Eurostar"
+ats = "workable"
+board = "eurostar"
+students_only = true
+
+[[companies]]
+name = "Evolv Technology"
+ats = "workable"
+board = "evolv-technology"
+students_only = true
+
+[[companies]]
+name = "OHM Advisors (architecture)"
+ats = "workable"
+board = "ohm-advisors"
+students_only = true
+
+[[companies]]
+name = "Navion Senior Solutions"
+ats = "workable"
+board = "navionsl"
+students_only = true
+
+[[companies]]
+name = "European Dynamics"
+ats = "workable"
+board = "european-dynamics"
+students_only = true
+
+[[companies]]
+name = "Fifty-Five"
+ats = "workable"
+board = "fifty-five"
+students_only = true
+
+[[companies]]
+name = "Burford Capital"
+ats = "workable"
+board = "burford-capital"
+students_only = true
+
+[[companies]]
+name = "Vortexa"
+ats = "workable"
+board = "vortexa"
+students_only = true
+
+[[companies]]
+name = "Q5 Partners"
+ats = "workable"
+board = "q5-partners"
+students_only = true
+
+[[companies]]
+name = "Waggoner Financial"
+ats = "workable"
+board = "waggoner-financial"
+students_only = true
+
+[[companies]]
+name = "Rebellion (games)"
+ats = "workable"
+board = "rebellion"
+students_only = true
+
+[[companies]]
+name = "Murphy Research"
+ats = "workable"
+board = "murphy-research"
+students_only = true
+
+[[companies]]
+name = "Generation West Virginia"
+ats = "workable"
+board = "generation-west-virginia-1"
+students_only = true
+
+[[companies]]
+name = "Ballotpedia"
+ats = "workable"
+board = "ballotpedia"
+students_only = true
+
+[[companies]]
+name = "Informed Solutions"
+ats = "workable"
+board = "informed-solutions"
+students_only = true
+
+[[companies]]
+name = "Debenhams Group"
+ats = "workable"
+board = "debenhamsgroup"
+students_only = true
+
+[[companies]]
+name = "FreshCut Paper"
+ats = "workable"
+board = "freshcutpaper"
+students_only = true
+
+[[companies]]
+name = "ConnectPrep"
+ats = "workable"
+board = "connectprep"
+students_only = true
+
+[[companies]]
+name = "Starling Bank"
+ats = "workable"
+board = "starling-bank"
+students_only = true
+
+[[companies]]
+name = "Two Circles (sports marketing)"
+ats = "workable"
+board = "twocircles"
+students_only = true
+
+[[companies]]
+name = "Luminance (legal AI)"
+ats = "workable"
+board = "luminance-1"
+students_only = true
+
+[[companies]]
+name = "Infleqtion"
+ats = "workable"
+board = "infleqtion"
+students_only = true
+
+[[companies]]
+name = "TMEIC"
+ats = "workable"
+board = "tmeic-corporation-americas"
+students_only = true
+
+[[companies]]
+name = "Elevation Autism Center"
+ats = "workable"
+board = "elevation-autism-center"
+students_only = true
+
+# Pinpoint employers
+[[companies]]
+name = "Accenture UK (graduate programmes)"
+ats = "pinpoint"
+board = "accenture"
+students_only = true
+
+[[companies]]
+name = "Network Plus"
+ats = "pinpoint"
+board = "networkplus"
+students_only = true
+
+[[companies]]
+name = "Franklin Electric"
+ats = "pinpoint"
+board = "franklin-electric"
+students_only = true
+
+[[companies]]
+name = "Trilon Group"
+ats = "pinpoint"
+board = "trilongroup"
+students_only = true
+
+[[companies]]
+name = "Impulse Space"
+ats = "pinpoint"
+board = "impulsespace"
+students_only = true
+
+[[companies]]
+name = "Wolve"
+ats = "pinpoint"
+board = "wolve"
+students_only = true
+
+[[companies]]
+name = "Oritain"
+ats = "pinpoint"
+board = "oritain-careers"
+students_only = true
+
+[[companies]]
+name = "IDT"
+ats = "pinpoint"
+board = "idtus"
+students_only = true
 
 [[lists]]
 name = "Simplify Summer 2027"

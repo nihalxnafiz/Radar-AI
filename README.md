@@ -16,8 +16,9 @@ Everything updates by itself every 15 minutes (GitHub sometimes runs a few minut
 
 ## Where the jobs come from
 
-- **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters) listed in `config.toml`, read through
-  each system's official public job-board API. Radar uses no private or unofficial APIs.
+- **Company job boards** (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Pinpoint) listed in `config.toml`,
+  read through each system's official public job-board API or feed. Workable boards are read gently:
+  each every 6 hours, 2 per run, one request at a time. Radar uses no private or unofficial APIs.
 - **SimplifyJobs lists:** thousands of Summer 2027 internships and new-grad jobs.
 
 Boards marked `students_only = true` (banks, newsrooms, game studios, nonprofits...) only send
@@ -101,7 +102,7 @@ python -m unittest discover tests
 ## Security and privacy
 
 - **Official public APIs only.** Jobs come from each job system's documented public job-board API
-  (Greenhouse, Lever, Ashby, SmartRecruiters) and public lists on GitHub.
+  (Greenhouse, Lever, Ashby, SmartRecruiters, Workable, Pinpoint) and public lists on GitHub.
   Radar never uses private or unofficial APIs, never pretends to be a browser, and never scrapes
   sites that don't allow it (that's why LinkedIn, Handshake, Wellfound and Indeed are links, not sources).
 - **No secrets in the repo, ever.** Keys (for optional alerts) go in Settings → Secrets and variables →

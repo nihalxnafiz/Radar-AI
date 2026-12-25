@@ -329,6 +329,41 @@ class TestStudents(unittest.TestCase):
         self.assertEqual((rows["Associate Editor"]["stage"], rows["Associate Editor"]["field"]), ("entry", "media"))
 
 
+class TestWorkablePinpoint(unittest.TestCase):
+    def test_workable(self):
+        data = {"name": "Grayce", "jobs": [
+            {"title": "Future Graduates - Business Pathway", "shortcode": "AB12", "employment_type": "Full-time",
+             "experience": "Entry level", "url": "https://apply.workable.com/j/AB12", "published_on": "2026-12-01",
+             "city": "London", "state": "England", "country": "United Kingdom", "telecommuting": False},
+            {"title": "Marketing", "shortcode": "CD34", "experience": "Internship", "url": "https://apply.workable.com/j/CD34",
+             "telecommuting": True}]}
+        a, b = radar.parse_workable(data, "Grayce", "grayce")
+        self.assertEqual((a.uid, a.url, a.location), ("workable:grayce:AB12", "https://apply.workable.com/j/AB12", "London, England, United Kingdom"))
+        self.assertEqual(radar.career_stage(a), "entry")          # from "experience": "Entry level"
+        self.assertEqual((b.location, radar.career_stage(b)), ("Remote", "internship"))
+        self.assertTrue(a.posted)
+
+    def test_pinpoint(self):
+        data = {"data": [{"id": "9", "title": "Graduate Design Technician", "url": "https://networkplus.pinpointhq.com/en/postings/9",
+                          "employment_type_text": "Full Time", "workplace_type": "onsite",
+                          "location": {"city": "Leeds", "province": "West Yorkshire", "name": "Leeds office"}}]}
+        (j,) = radar.parse_pinpoint(data, "Network Plus", "networkplus")
+        self.assertEqual((j.uid, j.location, radar.career_stage(j)), ("pinpoint:networkplus:9", "Leeds, West Yorkshire", "entry"))
+
+    def test_workable_is_read_gently(self):
+        self.assertEqual(radar.refresh_minutes({"ats": "workable", "board": "x"}), 360)
+        self.assertEqual(radar.refresh_minutes({"ats": "workable", "board": "x", "every_minutes": 30}), 30)
+        self.assertEqual(radar.refresh_minutes({"ats": "greenhouse", "board": "x"}), 0)
+
+    def test_pinpoint_board_name_must_be_plain(self):
+        # The name becomes the web address's host: "evil.com/x?" or "a.b" must never be fetched.
+        with mock.patch.object(radar, "get_json") as get:
+            for bad in ["evil.com/x?", "a.b", "x@y", "UPPER"]:
+                with self.assertRaises(ValueError):
+                    radar.fetch_company({"ats": "pinpoint", "board": bad})
+            get.assert_not_called()
+
+
 class TestConfig(unittest.TestCase):
     def test_shipped_config_loads(self):
         import tomllib
