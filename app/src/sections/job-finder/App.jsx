@@ -88,12 +88,21 @@ export default function App() {
     const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0;
     return jobs.filter((j) => matchesTab(j, s.tab) && (!min || when(j) >= min));
   }, [jobs, s.tab, s.age]);
+  // Each dropdown counts jobs with the *other* box's filter applied, so its numbers
+  // match what you see after picking.
+  const rolePool = useMemo(() => {
+    const places = Places.parse(s.where);
+    return places.length ? pool.filter((j) => Places.matches(j.location, places)) : pool;
+  }, [pool, s.where]);
+  const placePool = useMemo(() => {
+    const words = s.q.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? pool.filter((j) => words.every((w) => j._text.includes(w))) : pool;
+  }, [pool, s.q]);
   const list = useMemo(() => {
     const words = s.q.toLowerCase().split(/\s+/).filter(Boolean);
-    const places = Places.parse(s.where);
-    return pool.filter((j) => words.every((w) => j._text.includes(w)) && Places.matches(j.location, places))
+    return rolePool.filter((j) => words.every((w) => j._text.includes(w)))
       .sort((a, b) => when(b) - when(a));
-  }, [pool, s.q, s.where]);
+  }, [rolePool, s.q]);
 
   const groups = [];
   for (const j of list.slice(0, shown)) {
@@ -125,10 +134,10 @@ export default function App() {
             {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
           </div>
           <div className="search">
-            <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={pool}
+            <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool}
               placeholder="Role or company, e.g. software, data, Google"
               onChange={(q) => update({ q: q.trim() })} />
-            <SuggestInput kind="place" value={s.where} pool={pool}
+            <SuggestInput kind="place" value={s.where} pool={placePool}
               placeholder="Locations, e.g. New York, NY, Remote"
               onChange={(w) => update({ where: w.trim().replace(/,$/, '') })} />
           </div>

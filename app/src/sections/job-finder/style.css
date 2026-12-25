@@ -60,6 +60,8 @@ button.button{border:0;font-family:inherit}
 .suggest li[aria-selected=true],.suggest li:hover{background:#00000008}
 .s-text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .s-text b{color:#05f;font-weight:inherit;font-variation-settings:'wght' 600,'opsz' 14}
+.suggest li.empty-row{cursor:default;opacity:.7;white-space:normal}.suggest li.empty-row:hover{background:none}
+.empty-row .s-text{white-space:normal}
 .s-kind{font-size:11px;letter-spacing:.05em;text-transform:uppercase;opacity:.4}
 .s-n{font-size:13px;opacity:.5;white-space:nowrap}
 .when{display:flex;flex-wrap:wrap;align-items:center;gap:4px}

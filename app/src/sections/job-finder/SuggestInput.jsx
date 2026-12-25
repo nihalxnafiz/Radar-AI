@@ -9,7 +9,7 @@ const CANON = { 'nyc': 'New York, NY', 'new york': 'New York, NY', 'new york cit
   'los angeles': 'Los Angeles, CA', 'dc': 'Washington, DC', 'washington dc': 'Washington, DC' };
 
 function roleOf(title) {
-  let t = title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(/\s[-–—|:]\s|,|\//)[0];
+  let t = title.replace(/\(.*?\)|\[.*?\]/g, ' ').split(/\s[-–—|:\/]\s|,/)[0];
   t = t.replace(STOP, ' ').replace(/[^\w&+#.' ]+/g, ' ').replace(/\s+/g, ' ').trim();
   return t.length >= 3 && t.split(' ').length <= 5 ? t : '';
 }
@@ -63,24 +63,44 @@ function exactCount(it, pool, kind) {
   const words = it.label.toLowerCase().split(/\s+/).filter(Boolean);
   return pool.reduce((n, j) => n + (words.every((w) => j._text.includes(w)) ? 1 : 0), 0);
 }
+const words = (x) => x.toLowerCase().split(/[^a-z0-9+#.]+/).filter(Boolean);
+function score(label, alt, t, tw) {
+  const l = label.toLowerCase();
+  if (l === t) return 0;                                   // exactly what you typed
+  if (l.startsWith(t)) return 1;
+  const i = l.indexOf(t);
+  if (i > 0 && /[^a-z0-9]/.test(l[i - 1])) return 2;       // starts at a word
+  if (alt && alt.split(' ').some((a) => a.startsWith(t))) return 2;   // "nyc" -> New York, NY
+  const lw = words(label);
+  if (tw.length && tw.every((w) => lw.some((x) => x.startsWith(w)))) return 3;   // words in any order
+  if (i > 0) return 4;
+  return -1;
+}
 function rank(items, typed, pool, kind, limit = 8) {
-  const t = typed.toLowerCase().trim();
+  const t = typed.toLowerCase().trim().replace(/\s+/g, ' ');
   if (!t) return [];
+  const tw = words(t);
   const out = [];
   for (const it of items) {
-    const l = it.label.toLowerCase();
-    if (l === t) continue;
-    let i = l.indexOf(t);
-    if (i < 0 && it.alt && it.alt.split(' ').some((a) => a.startsWith(t))) i = 1;   // "nyc" -> New York, NY
-    if (i < 0) continue;
-    out.push([i === 0 ? 0 : /[^a-z0-9]/.test(l[i - 1] || ' ') ? 1 : 2, -it.n, it]);
+    const sc = score(it.label, it.alt, t, tw);
+    if (sc >= 0) out.push([sc, -it.n, it]);
   }
   out.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  return out.slice(0, limit * 2)
-    .map(([score, , it]) => ({ ...it, score, n: exactCount(it, pool, kind) }))
+  const list = out.slice(0, limit * 3)
+    .map(([sc, , it]) => ({ ...it, score: sc, n: exactCount(it, pool, kind) }))
     .filter((it) => it.n > 0)
     .sort((a, b) => a.score - b.score || b.n - a.n)
     .slice(0, limit);
+  // Always offer to search exactly what was typed (roles), or when nothing else matched.
+  const hasExact = list.some((it) => it.label.toLowerCase() === t);
+  const strong = list.some((it) => it.score <= 1);
+  if (!hasExact && ((kind === 'role' && !strong) || !list.length)) {
+    const free = { label: typed.trim(), kind: 'Search', alt: '', free: true };
+    free.n = exactCount(free, pool, kind);
+    if (free.n > 0) list.unshift(free);
+    else if (!list.length) list.push({ ...free, kind: '', empty: true });
+  }
+  return list.slice(0, limit);
 }
 // The place being typed now (after the last comma). "New York, N" is still typing a state.
 function placeFragment(v) {
@@ -127,22 +147,24 @@ export default function SuggestInput({ kind, value, pool, placeholder, onChange,
     if (!visible) { if (e.key === 'ArrowDown') { setOpen(true); e.preventDefault(); } return; }
     if (e.key === 'ArrowDown') { setActive((active + 1) % shown.length); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { setActive((active - 1 + shown.length) % shown.length); e.preventDefault(); }
-    else if (e.key === 'Enter' && active >= 0) { choose(shown[active]); e.preventDefault(); }
+    else if (e.key === 'Enter' && active >= 0) { if (!shown[active].empty) choose(shown[active]); e.preventDefault(); }
     else if (e.key === 'Escape') setOpen(false);
   };
 
   return <div className="field">
     <input ref={ref} type="search" value={text} placeholder={placeholder} aria-label={placeholder.split(',')[0]}
-      autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={id}
+      autoComplete="off" spellCheck={false} name={`radar-${kind}`} role="combobox" aria-autocomplete="list" aria-expanded={visible} aria-controls={id}
       aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
       onChange={(e) => change(e.target.value)} onFocus={() => setOpen(true)}
       onBlur={() => setTimeout(() => setOpen(false), 120)} onKeyDown={onKey} />
     <ul className="suggest" id={id} role="listbox" ref={listRef} hidden={!visible}>
       {shown.map((it, i) => <li key={it.label + it.kind} id={`${id}-${i}`} role="option" aria-selected={i === active}
-        onMouseDown={(e) => { e.preventDefault(); choose(it); }}>
-        <span className="s-text"><Highlight label={it.label} typed={typed} /></span>
+        className={it.empty ? 'empty-row' : undefined}
+        onMouseDown={(e) => { e.preventDefault(); if (!it.empty) choose(it); }}>
+        <span className="s-text">{it.empty ? <>No jobs for “{it.label}” with these filters. Try <b>Anytime</b>, another tab, or fewer words.</>
+          : it.free ? <>Search “<b>{it.label}</b>”</> : <Highlight label={it.label} typed={typed} />}</span>
         {it.kind && <span className="s-kind">{it.kind}</span>}
-        <span className="s-n">{it.n.toLocaleString()} job{it.n === 1 ? '' : 's'}</span>
+        {!it.empty && <span className="s-n">{it.n.toLocaleString()} job{it.n === 1 ? '' : 's'}</span>}
       </li>)}
     </ul>
   </div>;
