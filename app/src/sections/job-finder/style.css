@@ -45,7 +45,12 @@ button.button{border:0;font-family:inherit}
 .finder-bar{display:flex;gap:6px;padding:14px 18px;border-bottom:1px solid #0a0a0a0d}
 .finder-bar span{width:10px;height:10px;border-radius:50%;background:#0a0a0a1a}
 .finder-body{padding:22px 28px 26px}
-.tabrow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.tabrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tabrow .tabs{margin-right:auto}
+.menus{display:flex;gap:8px;min-width:0}
+.visa{display:inline-block;margin-left:8px;font-size:12px;line-height:1;padding:4px 7px 3px;border-radius:6px;vertical-align:1px}
+.visa.no{background:#f4f4f2;color:#5a5a58}
+.visa.yes{background:#e8f0ff;color:#0040c0}
 .field-pick{position:relative;display:inline-flex}
 .field-pick::after{content:'';position:absolute;right:14px;top:50%;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-70%) rotate(45deg);pointer-events:none;opacity:.6}
 .field-pick select{appearance:none;font:inherit;font-size:15px;color:#090909;background:#f4f4f2;border:0;border-radius:12px;padding:11px 38px 9px 16px;cursor:pointer;max-width:100%;outline:none;transition:box-shadow .2s,background-color .2s}
@@ -103,7 +108,7 @@ button.button{border:0;font-family:inherit}
 .finder-body{padding:18px 16px 22px}
 .tabs{display:flex}.tabs button{flex:1;padding-inline:4px;font-size:14px;white-space:nowrap}
 .search{grid-template-columns:1fr}
-.tabrow{flex-direction:column;align-items:stretch}.field-pick select{width:100%}
+.tabrow{flex-direction:column;align-items:stretch}.tabrow .tabs{margin-right:0}.menus{display:grid;grid-template-columns:1fr 1fr}.field-pick{min-width:0}.field-pick select{width:100%;font-size:14px;padding:10px 30px 8px 12px;text-overflow:ellipsis}.field-pick::after{right:12px}
 .suggest{position:static;margin-top:6px;max-height:260px}
 .job{flex-wrap:wrap;gap:4px 12px}
 .job-main{flex-basis:100%}

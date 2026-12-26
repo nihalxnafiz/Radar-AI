@@ -225,8 +225,9 @@ class TestCacheAndLocations(unittest.TestCase):
             radar.collect(cfg, cache)
             jobs, errors = radar.collect(cfg, cache)       # within the hour: not fetched again
         self.assertEqual((f.call_count, [j.title for j in jobs], errors), (1, ["Nurse"], []))
-        for v in cache.values():
-            v["fetched"] -= 3601                           # an hour later the board is due, and it fails
+        for k, v in cache.items():
+            if k != radar.SPONSOR_KEY:
+                v["fetched"] -= 3601                       # an hour later the board is due, and it fails
         with mock.patch.object(radar, "fetch_company", side_effect=urllib_error()):
             jobs, errors = radar.collect(cfg, cache)
         self.assertEqual([j.title for j in jobs], ["Nurse"])
@@ -362,6 +363,62 @@ class TestWorkablePinpoint(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     radar.fetch_company({"ats": "pinpoint", "board": bad})
             get.assert_not_called()
+
+
+class TestSponsorship(unittest.TestCase):
+    def test_reads_what_the_post_says(self):
+        cases = {
+            "Visa sponsorship is not available for this role.": "no",
+            "This position is ineligible for visa sponsorship.": "no",
+            "visa or work permit sponsorship is not provided.": "no",
+            "we are unable to offer any type of employment-based immigration sponsorship for this program": "no",
+            "must be authorized to work in the U.S. without employer sponsorship now or in the future": "no",
+            "This position is not available for visa sponsorship now or in the future.": "no",
+            "not eligible for employer-sponsored work authorization": "no",
+            "U.S. citizenship is required.": "no",
+            "Active security clearance or eligibility to obtain a US security clearance": "no",
+            "<p>We are unable to sponsor H-1B visas</p>": "no",
+            "&lt;p&gt;We do not offer sponsorship&lt;/p&gt;": "no",          # Greenhouse escapes its HTML
+            "we do sponsor and take over sponsorship of employment visas": "yes",
+            "Candidates requiring visa sponsorship are welcome to apply": "yes",
+            "Visa sponsorship available where applicable.": "yes",
+            "we sponsor work visas for full-time positions": "yes",
+            # Not about visas, or not a clear answer: the post "doesn't say".
+            "export laws without sponsorship for an export license.": "",
+            "Lucid may but is not obligated to sponsor foreign national employees": "",
+            "company-sponsored team events and a gym": "",
+            "Great team, great pay.": "",
+        }
+        for text, want in cases.items():
+            self.assertEqual(radar.sponsorship_of(text), want, text)
+
+    def test_descriptions_read_once_and_remembered(self):
+        jobs = [radar.Job(uid="greenhouse:acme:1", company="Acme", title="Finance Intern", url="https://x"),
+                radar.Job(uid="greenhouse:acme:2", company="Acme", title="Senior Director", url="https://x"),  # not a student job
+                radar.Job(uid="lever:acme:3", company="Acme", title="Design Intern", url="https://x", sponsor="yes")]
+        cache = {}
+        with mock.patch.object(radar, "get_json", return_value={"content": "We cannot sponsor visas."}) as get:
+            radar.label_sponsorship(jobs, cache, 50)
+            radar.label_sponsorship(jobs, cache, 50)       # second run: nothing read again
+        self.assertEqual(get.call_count, 1)
+        get.assert_called_with("https://boards-api.greenhouse.io/v1/boards/acme/jobs/1")
+        self.assertEqual([j.sponsor for j in jobs], ["no", "", "yes"])
+        self.assertEqual(cache[radar.SPONSOR_KEY], {"greenhouse:acme:1": "no"})
+        # A Lever job was already read from its own feed: never looked up again.
+        lever = radar.Job(uid="lever:acme:9", company="Acme", title="Design Intern", url="https://jobs.lever.co/acme/" + "a" * 8 + "-aaaa-aaaa-aaaa-" + "a" * 12)
+        with mock.patch.object(radar, "get_json") as get:
+            radar.label_sponsorship(jobs + [lever], cache, 50)
+        get.assert_not_called()
+        radar.label_sponsorship(jobs[1:], cache, 50)      # job 1 closed: forgotten
+        self.assertEqual(cache[radar.SPONSOR_KEY], {})
+
+    def test_detail_urls_only_official_apis(self):
+        J = lambda uid, url="": radar.Job(uid=uid, company="c", title="t", url=url)
+        self.assertEqual(radar.detail_url(J("list:x:1", "https://job-boards.greenhouse.io/acme/jobs/42?gh_src=x")),
+                         "https://boards-api.greenhouse.io/v1/boards/acme/jobs/42")
+        self.assertEqual(radar.detail_url(J("smartrecruiters:Bosch:7")), "https://api.smartrecruiters.com/v1/companies/Bosch/postings/7")
+        self.assertIsNone(radar.detail_url(J("list:x:2", "https://acme.wd5.myworkdayjobs.com/en-US/careers/job/1")))
+        self.assertIsNone(radar.detail_url(J("list:x:3", "https://evil.com/boards.greenhouse.io/acme/jobs/1")))
 
 
 class TestConfig(unittest.TestCase):

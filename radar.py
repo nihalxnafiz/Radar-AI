@@ -51,6 +51,7 @@ class Job:
     terms: list[str] = field(default_factory=list)   # e.g. ["Summer 2027"]
     posted: float | None = None  # unix seconds, if the board gives it
     source: str = ""            # where it came from, e.g. "Stripe (greenhouse)"
+    sponsor: str = ""           # visa sponsorship: "no", "yes", or "" (the post doesn't say)
 
     def text(self) -> str:
         """Everything we match keywords against, lowercased."""
@@ -77,6 +78,50 @@ def _iso_to_unix(s: str | None) -> float | None:
         return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
+
+
+# ---------------------------------------------------------------- visa sponsorship
+# Only what the post itself says: "no" (won't sponsor / citizens only), "yes" (offers
+# sponsorship), or "" when it doesn't say. Read from the job description.
+_SPONSOR_NO = re.compile(
+    r"(unable|not able|cannot|can't|can ?not|will not|won't|do not|does not|don't|not in a position)"
+    r"( to)?( currently)?( provide| offer| support| consider| pursue)?[\w ,/-]{0,60}?sponsor"
+    r"|sponsorship[\w ,/()-]{0,40}?\b(is|are|will be|is currently)? ?(not |un)(available|provided|offered|possible)"
+    r"|(ineligible|not (be )?(eligible|available)) for [\w /-]{0,30}?sponsor"
+    r"|\bno (visa |immigration |employment |h-?1b )?sponsorship"
+    r"|without (the need for |requiring |any )?(current or future |present or future |future )?"
+    r"(visa |employer |employment |company |immigration )?sponsorship"
+    r"|not (be )?eligible for (visa |immigration )?sponsorship"
+    r"|(require|need)s? (visa |employer |employment |immigration |work )?sponsorship[^.]{0,80}"
+    r"(not (be )?(eligible|considered)|ineligible|cannot|unable)"
+    r"|u\.?s\.? citizenship (is )?required|must be (a )?u\.?s\.? citizen|(only|must be) (open to )?u\.?s\.? citizens"
+    r"|(active|current|ability to obtain|eligible (to|for)|must (hold|have|obtain))[\w ]{0,20}(security )?clearance")
+_SPONSOR_YES = re.compile(
+    r"(visa|h-?1b|immigration|work permit) sponsorship (is |may be |will be |can be )?(available|offered|provided|possible)"
+    r"|(will|can|may|able to|happy to|willing to|we|we do) (provide |offer )?(visa |h-?1b |immigration )?sponsor(ship)?\b(?! ?not)"
+    r"|requiring (visa |immigration )?sponsorship are (welcome|encouraged)|sponsorship for qualified candidates"
+    r"|sponsorship (is |may be )?(available|offered|provided)"
+    r"|offers? (visa |h-?1b |immigration )?sponsorship|open to sponsoring")
+
+
+def _plain(text: str) -> str:
+    """Description HTML (sometimes escaped twice) to lowercase words."""
+    import html as _html
+    t = _html.unescape(_html.unescape(text or ""))
+    t = re.sub(r"<[^>]+>", " ", t)
+    return re.sub(r"\s+", " ", t).lower().replace("’", "'")
+
+
+def sponsorship_of(text: str) -> str:
+    """'no', 'yes' or '' from a job description. 'No' wins if a post says both."""
+    t = _plain(text).replace("sponsorship for an export license", "an export license")
+    if "sponsor" not in t and "citizen" not in t and "clearance" not in t:
+        return ""
+    if _SPONSOR_NO.search(t):
+        return "no"
+    if _SPONSOR_YES.search(t):
+        return "yes"
+    return ""
 
 
 def parse_greenhouse(data: dict, company: str, board: str) -> list[Job]:
@@ -106,6 +151,8 @@ def parse_lever(data: list, company: str, board: str) -> list[Job]:
             location=cats.get("location", "") or "",
             employment=cats.get("commitment", "") or "",
             posted=created / 1000 if isinstance(created, (int, float)) else None,
+            sponsor=sponsorship_of(" ".join(str(j.get(k) or "") for k in ("descriptionPlain", "additionalPlain"))
+                                   + " " + " ".join(str(x.get("content") or "") for x in j.get("lists") or [])),
         ))
     return jobs
 
@@ -123,6 +170,7 @@ def parse_ashby(data: dict, company: str, board: str) -> list[Job]:
             location=j.get("location", "") or "",
             employment=j.get("employmentType", "") or "",
             posted=_iso_to_unix(j.get("publishedAt")),
+            sponsor=sponsorship_of(j.get("descriptionPlain") or j.get("descriptionHtml") or ""),
         ))
     return jobs
 
@@ -143,6 +191,7 @@ def parse_workable(data: dict, company: str, board: str) -> list[Job]:
             # "experience" is e.g. "Entry level" or "Internship": it helps spot student roles.
             employment=", ".join(x for x in (j.get("employment_type"), j.get("experience")) if x),
             posted=_iso_to_unix(j.get("published_on")),
+            sponsor=sponsorship_of(" ".join(str(j.get(k) or "") for k in ("description", "requirements", "benefits"))),
         ))
     return jobs
 
@@ -162,6 +211,8 @@ def parse_pinpoint(data: dict, company: str, board: str) -> list[Job]:
             url=j.get("url") or "",
             location=where,
             employment=j.get("employment_type_text") or j.get("employment_type") or "",
+            sponsor=sponsorship_of(" ".join(str(j.get(k) or "") for k in
+                                            ("description", "key_responsibilities", "skills_knowledge_expertise", "benefits"))),
         ))
     return jobs
 
@@ -370,6 +421,8 @@ def parse_listings(data: list, source_name: str, employment: str = "Intern") -> 
             terms=[t for t in (j.get("terms") or []) if t and t != "N/A"],
             posted=j.get("date_posted"),
             source=source_name,
+            sponsor={"Does Not Offer Sponsorship": "no", "U.S. Citizenship is Required": "no",
+                     "Offers Sponsorship": "yes"}.get(j.get("sponsorship") or "", ""),
         ))
     return jobs
 
@@ -379,7 +432,7 @@ BOARD_URLS = {
     "lever": "https://api.lever.co/v0/postings/{board}?mode=json",
     "ashby": "https://api.ashbyhq.com/posting-api/job-board/{board}",
     "smartrecruiters": "https://api.smartrecruiters.com/v1/companies/{board}/postings?limit=100&offset={offset}",
-    "workable": "https://www.workable.com/api/accounts/{board}",
+    "workable": "https://www.workable.com/api/accounts/{board}?details=true",   # same request, with descriptions
     "pinpoint": "https://{board}.pinpointhq.com/postings.json",
 }
 PARSERS = {"greenhouse": parse_greenhouse, "lever": parse_lever, "ashby": parse_ashby,
@@ -691,6 +744,104 @@ def _cached_fetch(c: dict, key: str, fetch, cache: dict | None, allowed: set | N
         return [], f"{label}: {e}"
 
 
+_DETAIL = [
+    # (pattern on uid or url, official public per-job API address)
+    (re.compile(r"^greenhouse:([\w-]+):(\d+)$"), "https://boards-api.greenhouse.io/v1/boards/{0}/jobs/{1}"),
+    (re.compile(r"^https://(?:job-)?boards\.greenhouse\.io/([\w-]+)/jobs/(\d+)"), "https://boards-api.greenhouse.io/v1/boards/{0}/jobs/{1}"),
+    (re.compile(r"^smartrecruiters:([\w-]+):(\d+)$"), "https://api.smartrecruiters.com/v1/companies/{0}/postings/{1}"),
+    (re.compile(r"^https://jobs\.smartrecruiters\.com/([\w-]+)/(\d+)"), "https://api.smartrecruiters.com/v1/companies/{0}/postings/{1}"),
+    (re.compile(r"^https://jobs\.lever\.co/([\w.-]+)/([0-9a-f-]{36})"), "https://api.lever.co/v0/postings/{0}/{1}"),
+]
+
+
+_READ_FROM_FEED = ("lever:", "ashby:", "workable:", "pinpoint:")
+_ASHBY_JOB = re.compile(r"^https://jobs\.ashbyhq\.com/([\w.%-]+)/([0-9a-f-]{36})")
+
+
+def detail_url(job: Job) -> str | None:
+    """Where to read one job's description, for feeds that list jobs without it."""
+    for rx, api in _DETAIL:
+        m = rx.match(job.uid) or rx.match(job.url or "")
+        if m:
+            return api.format(*m.groups())
+    return None
+
+
+def _detail_text(data) -> str:
+    if not isinstance(data, dict):
+        return ""
+    if "content" in data:                                       # Greenhouse
+        return str(data.get("content") or "")
+    if "jobAd" in data:                                         # SmartRecruiters
+        sec = (data.get("jobAd") or {}).get("sections") or {}
+        return " ".join(str((v or {}).get("text") or "") for v in sec.values() if isinstance(v, dict))
+    return " ".join(str(data.get(k) or "") for k in ("descriptionPlain", "additionalPlain")) + " " + \
+        " ".join(str(x.get("content") or "") for x in data.get("lists") or [])  # Lever
+
+
+def label_sponsorship(jobs: list[Job], cache: dict, limit: int, max_age_days: int = 60) -> list[str]:
+    """Fill in Job.sponsor for student jobs whose feed has no description: read each
+    description once (at most `limit` per run, newest first, skipping posts too old for
+    the website) and remember the answer in the cache."""
+    known = cache.setdefault(SPONSOR_KEY, {})
+    cutoff = time.time() - max_age_days * 86400
+    # Jobs from feeds that include descriptions were already read; the rest need a lookup.
+    need = [j for j in jobs if not j.sponsor and j.uid not in known and not j.uid.startswith(_READ_FROM_FEED)
+            and career_stage(j) and (not j.posted or j.posted >= cutoff)]
+    todo = [j for j in need if detail_url(j)]
+    todo.sort(key=lambda j: j.posted or 0, reverse=True)
+
+    def one(j):
+        try:
+            return j.uid, sponsorship_of(_detail_text(get_json(detail_url(j)))), None
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404, 410):
+                return j.uid, "", None           # gone or moved: don't ask again
+            return j.uid, None, f"description {j.company}: {e}"
+        except NET_ERRORS as e:
+            return j.uid, None, f"description {j.company}: {e}"
+    errors = []
+    # Ashby has no per-job address, but one board request has every job's description.
+    ashby = {}
+    for j in need:
+        m = _ASHBY_JOB.match(j.url or "")
+        if m:
+            ashby.setdefault(m.group(1), []).append((j.uid, m.group(2)))
+    boards = sorted(ashby, key=lambda b: -len(ashby[b]))[:max(0, limit - len(todo))] if limit > len(todo) else []
+
+    def board(b):
+        try:
+            data = get_json(BOARD_URLS["ashby"].format(board=urllib.parse.quote(urllib.parse.unquote(b))))
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404, 410):
+                return {uid: "" for uid, _ in ashby[b]}, None
+            return {}, f"descriptions {b} (ashby): {e}"
+        except NET_ERRORS as e:
+            return {}, f"descriptions {b} (ashby): {e}"
+        text = {x.get("id"): x.get("descriptionPlain") or x.get("descriptionHtml") or "" for x in data.get("jobs", [])}
+        return {uid: sponsorship_of(text.get(jid, "")) for uid, jid in ashby[b]}, None
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for labels, err in pool.map(board, boards):
+            known.update(labels)
+            if err and len(errors) < 5:
+                errors.append(err)
+        for uid, label, err in pool.map(one, todo[:limit]):
+            if label is not None:
+                known[uid] = label          # "" too, so it isn't read again
+            elif len(errors) < 5:
+                errors.append(err)
+    live = {j.uid for j in jobs}
+    for uid in [u for u in known if u not in live]:
+        del known[uid]                      # forget jobs that closed
+    for j in jobs:
+        j.sponsor = j.sponsor or known.get(j.uid, "")
+    return errors
+
+
+SPONSOR_KEY = "_sponsorship"
+
+
 def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]:
     """Read every source. With a cache (dict kept between runs), boards with
     every_minutes reuse their last results until due, and a board that fails
@@ -704,7 +855,7 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
     allowed = None
     if cache is not None:
         # Forget saved results of sources that were removed from config.toml.
-        live = {company_key(c) for c in companies}
+        live = {company_key(c) for c in companies} | {SPONSOR_KEY}
         for k in [k for k in cache if k not in live]:
             del cache[k]
         allowed = _pick_due(companies, cache, now, company_key, int(cfg.get("slow_boards_per_run", 3)))
@@ -731,7 +882,11 @@ def collect(cfg: dict, cache: dict | None = None) -> tuple[list[Job], list[str]]
             continue
         j.location = clean_location(j.location)
         unique.setdefault(j.uid, j)
-    return list(unique.values()), errors
+    jobs = list(unique.values())
+    if cache is not None:
+        errors += label_sponsorship(jobs, cache, int(cfg.get("descriptions_per_run", 250)),
+                                    int(cfg.get("export_max_age_days", 60)))
+    return jobs, errors
 
 
 def source_key(uid: str) -> str:
@@ -866,7 +1021,7 @@ def write_export(cfg: dict, jobs: list[Job], errors: list[str], out: Path, seen:
         rows.append({
             "id": j.uid, "title": j.title, "company": j.company, "location": j.location,
             "url": j.url, "types": job_types_for_display(j), "terms": j.terms,
-            "stage": career_stage(j), "field": field_of(j),
+            "stage": career_stage(j), "field": field_of(j), "sponsor": j.sponsor,
             "posted": int(j.posted) if j.posted else None, "source": j.source,
             "found": int(found) if found else None,   # when the radar first saw it
         })

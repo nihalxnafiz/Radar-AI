@@ -59,6 +59,11 @@ export function matchesTab(j, tab) {
 // Old links used "full-time"; that tab is now "New grad".
 export const tabAlias = (t) => (t === 'full-time' ? 'new-grad' : t)
 
+// Visa sponsorship, from what each post says (j.sponsor: 'no', 'yes' or '' = doesn't say).
+// 'need' hides posts that say they won't sponsor; 'offers' keeps only posts that say they do.
+export const VISA = [['', 'Visa: any'], ['need', 'Need sponsorship'], ['offers', 'Offers sponsorship']]
+export const matchesVisa = (j, v) => (v === 'need' ? j.sponsor !== 'no' : v === 'offers' ? j.sponsor === 'yes' : true)
+
 // Fields of study, in the order shown. Codes match FIELDS in radar.py.
 export const FIELDS = [
   ['business', 'Business & finance'], ['marketing', 'Marketing & comms'], ['media', 'Media, design & arts'],

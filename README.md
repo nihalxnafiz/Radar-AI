@@ -26,6 +26,14 @@ their internships and new-grad / entry-level roles. Every job gets two labels in
 a career stage (`career_stage`: internship, entry, or neither) and a field (`field_of`, the
 `FIELDS` list). Both are worked out from the job title, so a few land in the wrong field.
 
+**Visa sponsorship** (`sponsorship_of`): Radar reads each student job's description for what it
+says about sponsoring work visas: "No sponsorship" (won't sponsor, citizens only, security
+clearance) or "Sponsors visas". Most posts don't say, and those are shown as not stated. On the
+site, "Need sponsorship" hides only posts that say they won't sponsor. Descriptions come from feeds
+that include them (Lever, Ashby, Workable, Pinpoint), or are read once per job through the official
+per-job APIs (Greenhouse, SmartRecruiters, Lever, Ashby) and remembered in `cache.json`. Jobs on
+systems without a public API (Workday and similar) can't be checked.
+
 LinkedIn, Handshake, Wellfound and Indeed don't allow automatic checking, so the website has
 one-click links that run your same search on them.
 

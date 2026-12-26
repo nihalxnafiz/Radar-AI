@@ -19,6 +19,12 @@ export_max_age_days = 60
 # Workable only allows a few requests a minute, so keep this small.
 slow_boards_per_run = 2
 
+# Visa sponsorship: for student jobs whose feed has no description (Greenhouse,
+# SmartRecruiters, links in the Simplify lists), Radar reads each description once
+# to see if it says it will or won't sponsor, and remembers the answer. At most this
+# many new descriptions are read per run.
+descriptions_per_run = 250
+
 
 [filters]
 # What kind of job? Any of: "internship", "part-time", "full-time"

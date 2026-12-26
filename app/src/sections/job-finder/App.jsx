@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useJobs, when, ago, matchesTab, tabAlias, FIELDS, updatedText, store, Places } from '../../data.js';
+import { useJobs, when, ago, matchesTab, tabAlias, FIELDS, VISA, matchesVisa, updatedText, store, Places } from '../../data.js';
 import SuggestInput from './SuggestInput.jsx';
 
 const PAGE = 30;
@@ -30,6 +30,7 @@ function readHash(hash = location.hash) {
   return {
     tab: TABS.some(([t]) => t === tab) ? tab : 'internship',
     field: FIELDS.some(([f]) => f === p.get('field')) ? p.get('field') : '',
+    visa: VISA.some(([v]) => v && v === p.get('visa')) ? p.get('visa') : '',
     q: p.get('q') || '', where: p.get('where') || '',
     age: p.has('age') ? +p.get('age') || 0 : 7,
   };
@@ -39,6 +40,7 @@ function writeHash(s) {
   const p = new URLSearchParams();
   if (s.tab !== 'internship') p.set('tab', s.tab);
   if (s.field) p.set('field', s.field);
+  if (s.visa) p.set('visa', s.visa);
   if (s.q) p.set('q', s.q);
   if (s.where) p.set('where', s.where);
   if (s.age !== 7) p.set('age', s.age);
@@ -104,19 +106,28 @@ export default function App() {
   const inPlace = (j) => !places.length || Places.matches(j.location, places);
   const hasWords = (j) => words.every((w) => j._text.includes(w));
   const inField = (j) => !s.field || (j.field || 'other') === s.field;
+  const inVisa = (j) => matchesVisa(j, s.visa);
 
   // Tab + time range: the starting point for everything below.
   const pool = useMemo(() => jobs.filter((j) => matchesTab(j, s.tab) && (!min || when(j) >= min)),
     [jobs, s.tab, s.age]);
-  // Field chips: jobs matching the location and keywords, counted per field.
+  // Field menu: jobs matching location, keywords and visa choice, counted per field.
   const fieldCounts = useMemo(() => {
     const n = {};
-    for (const j of pool) if (inPlace(j) && hasWords(j)) n[j.field || 'other'] = (n[j.field || 'other'] || 0) + 1;
+    for (const j of pool) if (inPlace(j) && hasWords(j) && inVisa(j)) n[j.field || 'other'] = (n[j.field || 'other'] || 0) + 1;
     return n;
-  }, [pool, places, words]);
-  // Role dropdown counts: field + location applied. Place dropdown counts: field + keywords applied.
-  const rolePool = useMemo(() => pool.filter((j) => inField(j) && inPlace(j)), [pool, s.field, places]);
-  const placePool = useMemo(() => pool.filter((j) => inField(j) && hasWords(j)), [pool, s.field, words]);
+  }, [pool, places, words, s.visa]);
+  // Visa menu: jobs matching location, keywords and field, counted per choice.
+  const visaCounts = useMemo(() => {
+    const n = { '': 0, need: 0, offers: 0 };
+    for (const j of pool) if (inPlace(j) && hasWords(j) && inField(j)) {
+      n[''] += 1; if (j.sponsor !== 'no') n.need += 1; if (j.sponsor === 'yes') n.offers += 1;
+    }
+    return n;
+  }, [pool, places, words, s.field]);
+  // Role dropdown counts: everything but keywords. Place dropdown counts: everything but location.
+  const rolePool = useMemo(() => pool.filter((j) => inField(j) && inVisa(j) && inPlace(j)), [pool, s.field, s.visa, places]);
+  const placePool = useMemo(() => pool.filter((j) => inField(j) && inVisa(j) && hasWords(j)), [pool, s.field, s.visa, words]);
   const list = useMemo(() => rolePool.filter(hasWords).sort((a, b) => when(b) - when(a)), [rolePool, words]);
 
   const groups = [];
@@ -149,6 +160,7 @@ export default function App() {
             <div className="tabs" role="tablist">
               {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
             </div>
+            <div className="menus">
             {/* Field of study: one compact menu. Counts follow the location and keyword boxes. */}
             <label className="field-pick">
               <span className="sr-only">Field of study</span>
@@ -158,6 +170,14 @@ export default function App() {
                   <option key={f} value={f}>{label} ({(fieldCounts[f] || 0).toLocaleString()})</option>)}
               </select>
             </label>
+            {/* Visa sponsorship: only what each post itself says. */}
+            <label className="field-pick">
+              <span className="sr-only">Visa sponsorship</span>
+              <select value={s.visa} onChange={(e) => update({ visa: e.target.value })} data-on={s.visa ? '' : undefined}>
+                {VISA.map(([v, label]) => <option key={v} value={v}>{label} ({visaCounts[v].toLocaleString()})</option>)}
+              </select>
+            </label>
+            </div>
           </div>
           <div className="search">
             <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool} vocab={jobs}
@@ -183,7 +203,10 @@ export default function App() {
                     <a className="job-title" href={safe(j.url)} target="_blank" rel="noopener noreferrer">
                       {lastVisit > 0 && when(j) > lastVisit && <span className="dot" title="New since your last visit" />}{j.title}
                     </a>
-                    <div className="job-meta">{j.company}{j.location ? ' · ' + j.location : ''}</div>
+                    <div className="job-meta">{j.company}{j.location ? ' · ' + j.location : ''}
+                      {j.sponsor === 'no' && <span className="visa no" title="The post says it won't sponsor a work visa">No sponsorship</span>}
+                      {j.sponsor === 'yes' && <span className="visa yes" title="The post says it sponsors work visas">Sponsors visas</span>}
+                    </div>
                   </div>
                   <span className="age" title={new Date(when(j) * 1000).toLocaleString()}>{ago(when(j))}</span>
                   <a className="apply" href={safe(j.url)} target="_blank" rel="noopener noreferrer">Apply</a>
