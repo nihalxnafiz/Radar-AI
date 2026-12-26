@@ -96,33 +96,28 @@ export default function App() {
   }, [data]);
 
   const jobs = data ? data.jobs : [];
-  const tabPool = useMemo(() => jobs.filter((j) => matchesTab(j, s.tab)), [jobs, s.tab]);
-  // How many jobs each field has in this tab (time range applied), for the field chips.
+  // The four filters, as tests. The list uses all four. Each control counts jobs with every
+  // *other* filter applied, so a number always matches what you see after clicking it.
+  const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0;
+  const places = useMemo(() => Places.parse(s.where), [s.where]);
+  const words = useMemo(() => s.q.toLowerCase().split(/\s+/).filter(Boolean), [s.q]);
+  const inPlace = (j) => !places.length || Places.matches(j.location, places);
+  const hasWords = (j) => words.every((w) => j._text.includes(w));
+  const inField = (j) => !s.field || (j.field || 'other') === s.field;
+
+  // Tab + time range: the starting point for everything below.
+  const pool = useMemo(() => jobs.filter((j) => matchesTab(j, s.tab) && (!min || when(j) >= min)),
+    [jobs, s.tab, s.age]);
+  // Field chips: jobs matching the location and keywords, counted per field.
   const fieldCounts = useMemo(() => {
-    const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0, n = {};
-    for (const j of tabPool) if (!min || when(j) >= min) n[j.field || 'other'] = (n[j.field || 'other'] || 0) + 1;
+    const n = {};
+    for (const j of pool) if (inPlace(j) && hasWords(j)) n[j.field || 'other'] = (n[j.field || 'other'] || 0) + 1;
     return n;
-  }, [tabPool, s.age]);
-  // Jobs in the current tab + field + time range: the list and the dropdown counts use these.
-  const pool = useMemo(() => {
-    const min = s.age ? Date.now() / 1000 - s.age * 86400 : 0;
-    return tabPool.filter((j) => (!s.field || j.field === s.field) && (!min || when(j) >= min));
-  }, [tabPool, s.field, s.age]);
-  // Each dropdown counts jobs with the *other* box's filter applied, so its numbers
-  // match what you see after picking.
-  const rolePool = useMemo(() => {
-    const places = Places.parse(s.where);
-    return places.length ? pool.filter((j) => Places.matches(j.location, places)) : pool;
-  }, [pool, s.where]);
-  const placePool = useMemo(() => {
-    const words = s.q.toLowerCase().split(/\s+/).filter(Boolean);
-    return words.length ? pool.filter((j) => words.every((w) => j._text.includes(w))) : pool;
-  }, [pool, s.q]);
-  const list = useMemo(() => {
-    const words = s.q.toLowerCase().split(/\s+/).filter(Boolean);
-    return rolePool.filter((j) => words.every((w) => j._text.includes(w)))
-      .sort((a, b) => when(b) - when(a));
-  }, [rolePool, s.q]);
+  }, [pool, places, words]);
+  // Role dropdown counts: field + location applied. Place dropdown counts: field + keywords applied.
+  const rolePool = useMemo(() => pool.filter((j) => inField(j) && inPlace(j)), [pool, s.field, places]);
+  const placePool = useMemo(() => pool.filter((j) => inField(j) && hasWords(j)), [pool, s.field, words]);
+  const list = useMemo(() => rolePool.filter(hasWords).sort((a, b) => when(b) - when(a)), [rolePool, words]);
 
   const groups = [];
   for (const j of list.slice(0, shown)) {
@@ -154,7 +149,7 @@ export default function App() {
             {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
           </div>
           <div className="fields" role="group" aria-label="Field of study">
-            <button aria-pressed={!s.field} onClick={() => update({ field: '' })}>All fields</button>
+            <button aria-pressed={!s.field} onClick={() => update({ field: '' })}>All fields<span>{Object.values(fieldCounts).reduce((x, y) => x + y, 0).toLocaleString()}</span></button>
             {FIELDS.filter(([f]) => f === s.field || fieldCounts[f]).map(([f, label]) =>
               <button key={f} aria-pressed={s.field === f} onClick={() => update({ field: s.field === f ? '' : f })}>
                 {label}<span>{(fieldCounts[f] || 0).toLocaleString()}</span>
