@@ -4,7 +4,7 @@
 
 - **Website:** https://nihalxnafiz.github.io/Radar-AI/ — one simple list, newest at the top,
   grouped into Today / Yesterday / This week. Tabs for Internships, New grad and Part-time,
-  a row of fields (Business & finance, Marketing & comms, Media, design & arts, Law, policy &
+  a field menu (Business & finance, Marketing & comms, Media, design & arts, Law, policy &
   nonprofit, Education, Health & science, People & HR, Hospitality & retail, Engineering,
   Tech & data), a search box and a location box.
 - **Radar Helper (browser extension):** on a job application, click it and it fills your

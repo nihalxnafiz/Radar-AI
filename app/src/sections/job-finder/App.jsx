@@ -145,15 +145,19 @@ export default function App() {
       <div className="finder" role="region" aria-label="Job search">
         <div className="finder-bar"><span /><span /><span /></div>
         <div className="finder-body">
-          <div className="tabs" role="tablist">
-            {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
-          </div>
-          <div className="fields" role="group" aria-label="Field of study">
-            <button aria-pressed={!s.field} onClick={() => update({ field: '' })}>All fields<span>{Object.values(fieldCounts).reduce((x, y) => x + y, 0).toLocaleString()}</span></button>
-            {FIELDS.filter(([f]) => f === s.field || fieldCounts[f]).map(([f, label]) =>
-              <button key={f} aria-pressed={s.field === f} onClick={() => update({ field: s.field === f ? '' : f })}>
-                {label}<span>{(fieldCounts[f] || 0).toLocaleString()}</span>
-              </button>)}
+          <div className="tabrow">
+            <div className="tabs" role="tablist">
+              {TABS.map(([t, label]) => <button key={t} role="tab" aria-selected={s.tab === t} onClick={() => update({ tab: t })}>{label}</button>)}
+            </div>
+            {/* Field of study: one compact menu. Counts follow the location and keyword boxes. */}
+            <label className="field-pick">
+              <span className="sr-only">Field of study</span>
+              <select value={s.field} onChange={(e) => update({ field: e.target.value })} data-on={s.field ? '' : undefined}>
+                <option value="">All fields ({Object.values(fieldCounts).reduce((x, y) => x + y, 0).toLocaleString()})</option>
+                {FIELDS.filter(([f]) => f === s.field || fieldCounts[f]).map(([f, label]) =>
+                  <option key={f} value={f}>{label} ({(fieldCounts[f] || 0).toLocaleString()})</option>)}
+              </select>
+            </label>
           </div>
           <div className="search">
             <SuggestInput inputRef={qRef} kind="role" value={s.q} pool={rolePool} vocab={jobs}
