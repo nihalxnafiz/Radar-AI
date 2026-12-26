@@ -7,7 +7,7 @@ on:
   workflow_dispatch:           # adds a "Run workflow" button for testing
   push:
     branches: [main]
-    paths: ["config.toml", "radar.py", "app/**", "extension/**"]   # update right away when you edit settings
+    paths: ["config.toml", "radar.py", "app/**", "extension/**", ".github/workflows/radar.yml"]   # update right away when you edit settings
 
 # Security: nothing gets access by default; each job asks only for what it needs.
 # Third-party actions are pinned to exact commits (the comment shows the version),
