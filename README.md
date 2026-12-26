@@ -12,7 +12,10 @@
   other questions and press submit. It can also pop up a notification when new jobs that
   match what you want appear.
 
-Everything updates by itself every 15 minutes (GitHub sometimes runs a few minutes late).
+Everything updates by itself every 15 minutes. GitHub's own schedule only fires every few
+hours, so each run starts the next one (the `next-run` job in `.github/workflows/radar.yml`,
+using GitHub's built-in token). To pause it, add a repository variable `RADAR_CHAIN` = `off`
+(Settings → Secrets and variables → Actions → Variables).
 
 ## Where the jobs come from
 

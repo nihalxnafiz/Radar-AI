@@ -2,7 +2,8 @@ name: Job Radar
 
 on:
   schedule:
-    - cron: "*/15 * * * *"   # every 15 minutes (GitHub may run it a few minutes late)
+    - cron: "*/15 * * * *"   # GitHub treats this as best effort (in practice every few hours);
+                             # the next-run job below keeps the real 15-minute rhythm going
   workflow_dispatch:           # adds a "Run workflow" button for testing
   push:
     branches: [main]
@@ -77,7 +78,7 @@ jobs:
 
       # Saved as a single commit that replaces the last one, so radar-state never grows
       # and main gets no bot commits. Pushes still count as activity, which keeps
-      # GitHub from pausing the 15-minute schedule.
+      # GitHub from pausing the schedule.
       - name: Save what has been seen
         run: |
           # seen.json: when each job was first seen. cache.json: last results of boards re-read less often.
@@ -107,3 +108,37 @@ jobs:
     steps:
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5.0.1
+
+  # GitHub's schedule only fires every few hours, so each run starts the next one itself:
+  # wait until 15 minutes after this run began, then ask GitHub to run this workflow again.
+  # Uses the built-in token (no stored secrets). If any other run of this workflow is
+  # already waiting, it does nothing, so there is never more than one chain. If a run
+  # fails, the chain continues; if it ever stops, the schedule above restarts it.
+  # To pause the chain: Settings > Secrets and variables > Actions > Variables,
+  # add RADAR_CHAIN = off.
+  next-run:
+    needs: [check, website]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && vars.RADAR_CHAIN != 'off' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write           # only to start the next run of this workflow
+    steps:
+      - name: Wait, then start the next run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          started=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .run_started_at)
+          elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          wait=$(( 14 * 60 - elapsed ))     # about a minute more passes before the next run starts
+          if [ "$wait" -gt 0 ]; then echo "Waiting ${wait}s"; sleep "$wait"; fi
+          others=$(gh run list --workflow radar.yml --limit 20 --json databaseId,status \
+            --jq "[.[] | select(.databaseId != $RUN_ID and (.status == \"queued\" or .status == \"pending\" or .status == \"waiting\" or .status == \"requested\" or .status == \"in_progress\"))] | length")
+          if [ "$others" -gt 0 ]; then
+            echo "Another run is already waiting; it will continue the chain."
+          else
+            gh workflow run radar.yml --ref main
+            echo "Started the next run."
+          fi
