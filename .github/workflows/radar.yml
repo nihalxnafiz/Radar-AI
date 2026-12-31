@@ -120,7 +120,7 @@ jobs:
     needs: [check, website]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && vars.RADAR_CHAIN != 'off' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45          # 14 min wait + room for retries
     permissions:
       actions: write           # only to start the next run of this workflow
     steps:
@@ -130,15 +130,33 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
         run: |
-          started=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .run_started_at)
-          elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          # GitHub's API sometimes has a brief hiccup (e.g. HTTP 500), so each call is retried:
+          # 6 tries over about 10 minutes. One failed call used to stop updates for hours.
+          retry() {
+            for delay in 0 20 40 80 160 300; do
+              sleep "$delay"
+              if "$@"; then return 0; fi
+              echo "GitHub didn't answer; trying again soon." >&2
+            done
+            return 1
+          }
+          started=$(retry gh api "repos/$GH_REPO/actions/runs/$RUN_ID" --jq .run_started_at) || started=""
+          if [ -n "$started" ]; then
+            elapsed=$(( $(date +%s) - $(date -d "$started" +%s) ))
+          else
+            elapsed=0                      # unknown start: wait the full time
+          fi
           wait=$(( 14 * 60 - elapsed ))     # about a minute more passes before the next run starts
           if [ "$wait" -gt 0 ]; then echo "Waiting ${wait}s"; sleep "$wait"; fi
-          others=$(gh run list --workflow radar.yml --limit 20 --json databaseId,status \
-            --jq "[.[] | select(.databaseId != $RUN_ID and (.status == \"queued\" or .status == \"pending\" or .status == \"waiting\" or .status == \"requested\" or .status == \"in_progress\"))] | length")
+          # If the list can't be read, start the next run anyway: an extra chain notices the
+          # other one waiting at its next step and stops, so this can't pile up.
+          others=$(retry gh run list --workflow radar.yml --limit 20 --json databaseId,status \
+            --jq "[.[] | select(.databaseId != $RUN_ID and (.status == \"queued\" or .status == \"pending\" or .status == \"waiting\" or .status == \"requested\" or .status == \"in_progress\"))] | length") || others=0
           if [ "$others" -gt 0 ]; then
             echo "Another run is already waiting; it will continue the chain."
-          else
-            gh workflow run radar.yml --ref main
+          elif retry gh workflow run radar.yml --ref main; then
             echo "Started the next run."
+          else
+            echo "::error::Couldn't start the next run; GitHub's schedule will restart the chain."
+            exit 1
           fi
