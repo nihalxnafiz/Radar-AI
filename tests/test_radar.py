@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import time
+import tomllib
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -328,6 +329,46 @@ class TestStudents(unittest.TestCase):
             rows = {r["title"]: r for r in json.loads(out.read_text())["jobs"]}
         self.assertEqual((rows["Finance Intern"]["stage"], rows["Finance Intern"]["field"]), ("internship", "business"))
         self.assertEqual((rows["Associate Editor"]["stage"], rows["Associate Editor"]["field"]), ("entry", "media"))
+
+
+class TestITRoles(unittest.TestCase):
+    """IT and other tech internships beyond software engineering, with the real config."""
+    IT_TITLES = [
+        "Summer 2027 IT Intern-New York, NY",
+        "Technology, GenAI & Automation - Intern",
+        "Information Technology, Emerging Talent Intern (Summer)",
+        "QA Intern",
+        "Application Support Intern",
+        "Business Systems Intern",
+        "Help Desk Intern",
+        "Computer Aide Temp Summer Intern",
+        "Digital Transformation Office Intern",
+    ]
+
+    def setUp(self):
+        with open(Path(radar.__file__).with_name("config.toml"), "rb") as fh:
+            self.filters = tomllib.load(fh)["filters"]
+
+    def job(self, title):
+        return radar.Job(uid="x", company="c", title=title, url="https://x")
+
+    def test_it_titles_alert_and_are_tech(self):
+        for title in self.IT_TITLES:
+            self.assertTrue(radar.matches(self.job(title), self.filters)[0], title)
+            self.assertEqual(radar.field_of(self.job(title)), "tech", title)
+
+    def test_not_tech(self):
+        for title in ["Sales Intern", "Marketing Intern", "Digital Marketing Intern", "Make It Happen Intern"]:
+            self.assertFalse(radar.matches(self.job(title), self.filters)[0], title)
+        self.assertEqual(radar.field_of(self.job("Make It Happen Intern")), "other")   # "it", not "IT"
+        self.assertEqual(radar.field_of(self.job("Digital Marketing Intern")), "marketing")
+        self.assertEqual(radar.field_of(self.job("iOS Intern")), "tech")
+
+    def test_capital_keywords(self):
+        self.assertTrue(radar._has_keyword(self.job("IT Support Intern"), "IT"))
+        self.assertFalse(radar._has_keyword(self.job("Make it count Intern"), "IT"))
+        self.assertFalse(radar._has_keyword(self.job("ITALIAN Tutor"), "IT"))
+        self.assertTrue(radar._has_keyword(self.job("Qa Intern"), "qa"))      # lowercase keyword: any case
 
 
 class TestWorkablePinpoint(unittest.TestCase):

@@ -500,6 +500,15 @@ def _has_word(text: str, word: str) -> bool:
     return re.search(r"(?<![a-z])" + re.escape(word.lower()) + r"(?![a-z])", text) is not None
 
 
+def _has_keyword(job: "Job", word: str) -> bool:
+    """A keyword from config.toml. Written in CAPITALS (like "IT"), it must appear in
+    capitals in the title, so "IT Intern" counts but "make it happen" doesn't.
+    Any other keyword matches in any case."""
+    if word.isupper():
+        return re.search(r"(?<![A-Za-z])" + re.escape(word) + r"(?![A-Za-z])", job.title) is not None
+    return _has_word(job.text(), word)
+
+
 def job_type_of(job: Job) -> set[str]:
     t = job.text()
     found = {kind for kind, words in TYPE_WORDS.items() if any(_has_word(t, w) for w in words)}
@@ -538,16 +547,19 @@ def career_stage(job: Job) -> str:
 # "Software Engineer, Finance" is tech, "Government Editor" is media, "Legal Intern" is law.
 FIELDS = [
     ("tech", "Tech & data", r"software|developer|programm|swe\b|front[- ]?end|back[- ]?end|full[- ]?stack|devops|"
-     r"site reliability|\bsre\b|cyber|security engineer|infosec|\bit\b|cloud|network engineer|machine learning|"
+     r"site reliability|\bsre\b|cyber|security engineer|infosec|cloud|network engineer|machine learning|"
      r"\bml\b|\bai\b|artificial intelligence|data scien|data engineer|data analy|analytics|\bdata\b|database|"
-     r"applied scientist|research engineer|computer|web|mobile|\\bios\\b|android|quant|algorithm|"
+     r"applied scientist|research engineer|computer|web|mobile|\bios\b|android|quant|algorithm|"
      r"technical program|solutions engineer|sales engineer|qa engineer|test automation|robotics|embedded|firmware|"
      r"compiler|technical staff|technical intern|information technology|application development|digital solutions|\bgis\b|"
      r"geographic information|autonomy|autonomous|perception|formal methods|large model|world models|simulation|"
      r"systems integration|semiconductor|\bchips?\b|silicon|asic|fpga|\bsta\b|synthesis|adas|r&d|physicist|electronics|"
      r"microelectronic|mask technology|grid|radio frequency|\brf\b|cryogenic|automation|developpeur|développeur|"
      r"informatique|entwickl|desarroll|applied research|research intern|onedrive|knowledge & reasoning|"
-     r"research scientist|recsys|telepresence|video generation|multimedia lab"),
+     r"research scientist|recsys|telepresence|video generation|multimedia lab|"
+     # IT and support roles (IT itself is matched in capitals, in field_of)
+     r"\btechnology\b|genai|\bqa\b|quality assurance|help ?desk|technical support|application support|"
+     r"business systems|information systems|systems administrat|systems analyst|digital transformation|software testing"),
     ("media", "Media, design & arts", r"journalis|editor|editorial|reporter|writer|writing|newsroom|news\b|"
      r"video|producer|production|\bphoto(graph\w*)?\b|design|designer|\bart\b|artist|animat|illustrat|music|\bfilm|creative|"
      r"game design|level design|narrative|audio|podcast|broadcast|studio|fashion|copy ?writ|ux\b|\bui\b|"
@@ -586,10 +598,13 @@ FIELDS = [
      r"maintenance|mechanic|electrician|welder|cnc|assembly|production associate|photonic|optic|image sensor|thin film"),
 ]
 _FIELD_RX = [(code, re.compile(rx)) for code, _, rx in FIELDS]
+_IT = re.compile(r"(?<![A-Za-z])IT(?![A-Za-z])")     # "IT Intern", not "make it happen"
 
 
 def field_of(job: Job) -> str:
     """Which field a job belongs to (a code from FIELDS), or 'other'."""
+    if _IT.search(job.title):       # checked on the original title, before lowercasing
+        return "tech"
     title = job.title.lower()
     for code, rx in _FIELD_RX:
         if rx.search(title):
@@ -611,11 +626,11 @@ def matches(job: Job, f: dict) -> tuple[bool, str]:
 
     # 2. Role keywords (any one is enough)
     roles = f.get("role_keywords", [])
-    if roles and not any(_has_word(text, r) for r in roles):
+    if roles and not any(_has_keyword(job, r) for r in roles):
         return False, ""
 
     # 3. Words that rule a job out
-    if any(_has_word(text, x) for x in f.get("exclude_keywords", [])):
+    if any(_has_keyword(job, x) for x in f.get("exclude_keywords", [])):
         return False, ""
 
     # 4. Term, e.g. "Summer 2027"

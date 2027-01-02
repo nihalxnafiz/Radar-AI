@@ -31,15 +31,24 @@ descriptions_per_run = 250
 job_types = ["internship"]
 
 # Role keywords. A job matches if its title has ANY of these words.
+# Case doesn't matter, except for words written in CAPITALS: those only match in
+# capitals, so "IT" catches "IT Intern" but not the word "it".
 role_keywords = [
   "software", "swe", "engineer", "engineering", "developer", "backend",
   "frontend", "full stack", "fullstack", "robotics", "robot",
   "machine learning", "ml", "ai", "biotech", "bioinformatics",
   "computational biology", "data",
+  # IT and other tech roles beyond software engineering
+  "information technology", "IT", "technology", "technical support", "help desk",
+  "application support", "applications", "systems", "database", "qa",
+  "quality assurance", "testing", "automation", "genai", "analytics", "computer",
+  "digital", "web",
 ]
 
 # Skip a job if its title has ANY of these words.
-exclude_keywords = ["phd", "ph.d", "mba", "senior", "staff", "principal", "sales", "recruiting", "legal"]
+# ("marketing" keeps broad words like "digital" and "analytics" from alerting for
+# "Digital Marketing Intern" or "Marketing Analytics Intern".)
+exclude_keywords = ["phd", "ph.d", "mba", "senior", "staff", "principal", "sales", "recruiting", "legal", "marketing"]
 
 # Which term? Lowercase is fine. Leave empty [] to accept any term.
 terms = ["summer 2027"]
